@@ -1,4 +1,6 @@
 ﻿using Microsoft.UI.Xaml;
+using System;
+using System.Threading;
 using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -52,6 +54,34 @@ namespace WinSonic
             MediaPlayer.MediaEnded += MediaPlayer_MediaEnded;
             MediaPlayer.VolumeChanged += MediaPlayer_VolumeChanged;
             MediaPlayer.Volume = RoamingSettings.PlayerSettings.Volume;
+            MediaPlayer.PlaybackSession.PositionChanged += PlaybackSession_PositionChanged;
+        }
+
+        private Song? currentSong;
+        private int playSubmitted = 0;
+
+        /// <summary>
+        /// Records the play on the server once the song has played for half its length or 4 minutes,
+        /// whichever comes first (the usual scrobbling rule). OpenSubsonic servers do not count
+        /// the stream endpoint as a play, so this is what increments play counts.
+        /// </summary>
+        private async void PlaybackSession_PositionChanged(MediaPlaybackSession sender, object args)
+        {
+            var song = currentSong;
+            if (song == null || Volatile.Read(ref playSubmitted) == 1)
+            {
+                return;
+            }
+            double durationSeconds = song.Duration > 0 ? song.Duration : sender.NaturalDuration.TotalSeconds;
+            if (durationSeconds <= 0)
+            {
+                return;
+            }
+            double threshold = Math.Min(durationSeconds / 2, 240);
+            if (sender.Position.TotalSeconds >= threshold && Interlocked.Exchange(ref playSubmitted, 1) == 0)
+            {
+                await SubsonicApiHelper.Scrobble(song.Server, song.Id, submission: true);
+            }
         }
 
         private void MediaPlayer_VolumeChanged(MediaPlayer sender, object args)
@@ -75,6 +105,8 @@ namespace WinSonic
                     repeatIndex = MediaPlaybackList.CurrentItemIndex;
                     PlayerPlaylist.Instance.SongIndex = (int)MediaPlaybackList.CurrentItemIndex;
                     var song = PlayerPlaylist.Instance.Songs[PlayerPlaylist.Instance.SongIndex];
+                    currentSong = song;
+                    Interlocked.Exchange(ref playSubmitted, 0);
                     await SubsonicApiHelper.Scrobble(song.Server, song.Id);
                 }
                 else
@@ -127,7 +159,11 @@ namespace WinSonic
         }
         private static MediaPlaybackItem CreatePlaybackItem(Song song)
         {
-            var mediaSource = MediaSource.CreateFromUri(song.StreamUri);
+            // Tell Media Foundation the content type instead of letting it sniff the HTTP response,
+            // which can fail with "format not supported" when it reopens the stream after a seek.
+            var mediaSource = string.IsNullOrEmpty(song.ContentType)
+                ? MediaSource.CreateFromUri(song.StreamUri)
+                : MediaSource.CreateFromStreamReference(RandomAccessStreamReference.CreateFromUri(song.StreamUri), song.ContentType);
             var playbackItem = new MediaPlaybackItem(mediaSource);
 
             var props = playbackItem.GetDisplayProperties();

@@ -131,9 +131,10 @@ namespace WinSonic.Model.Api
             return list;
         }
 
-        public static async Task<bool> Scrobble(Server server, string id)
+        /// <param name="submission">false: "now playing" notification only. true: records the play (play count, last.fm/ListenBrainz scrobble).</param>
+        public static async Task<bool> Scrobble(Server server, string id, bool submission = false)
         {
-            var rs = await Execute(server, "/rest/scrobble", [("id", id), ("submission", "false")]);
+            var rs = await Execute(server, "/rest/scrobble", [("id", id), ("submission", submission ? "true" : "false")]);
             return rs.Status == ResponseStatus.Ok;
         }
 
