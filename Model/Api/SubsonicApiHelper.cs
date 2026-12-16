@@ -151,6 +151,23 @@ namespace WinSonic.Model.Api
                 [.. rs.SearchResult3.Album.Select(a => new Album(a, server))]);
         }
 
+        /// <summary>
+        /// Every song on the server, fetched with search3 one page at a time, so libraries of any size load fully.
+        /// </summary>
+        public static async Task<List<Song>> GetAllSongs(Server server, int pageSize = 500)
+        {
+            List<Song> songs = [];
+            while (true)
+            {
+                var page = (await Search(server, songCount: pageSize, songOffset: songs.Count, artistCount: 0, albumCount: 0)).Item1;
+                songs.AddRange(page);
+                if (page.Count < pageSize)
+                {
+                    return songs;
+                }
+            }
+        }
+
         public static async Task<List<Playlist>> GetPlaylists(Server server)
         {
             var rs = await Execute(server, "/rest/getPlaylists", []);

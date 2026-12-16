@@ -24,7 +24,7 @@ namespace WinSonic
     /// </summary>
     public partial class App : Application
     {
-        internal RoamingSettings RoamingSettings { get; private set; } = new();
+        internal RoamingSettings RoamingSettings { get; private set; } = UiTestMode.IsActive ? UiTestMode.CreateSettings() : new();
 
         public MainWindow? Window { get; private set; }
         public MediaPlayer MediaPlayer { get; private set; } = new();

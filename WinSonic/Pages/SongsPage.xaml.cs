@@ -23,7 +23,6 @@ public sealed partial class SongsPage : Page
     private readonly List<Song> songList = [];
     private readonly List<Song> shownSongs = [];
     private bool initialized = false;
-    private const int SongPageSize = 500;
     private string? id = null;
 
     public SongsPage()
@@ -99,18 +98,7 @@ public sealed partial class SongsPage : Page
         songList.Clear();
         foreach (var server in roamingSettings.ServerSettings.ActiveServers)
         {
-            // Page through search3 instead of asking for 9,999 songs at once, so libraries of any size load fully.
-            int offset = 0;
-            while (true)
-            {
-                var songs = (await SubsonicApiHelper.Search(server, songCount: SongPageSize, songOffset: offset, artistCount: 0, albumCount: 0)).Item1;
-                songList.AddRange(songs);
-                if (songs.Count < SongPageSize)
-                {
-                    break;
-                }
-                offset += songs.Count;
-            }
+            songList.AddRange(await SubsonicApiHelper.GetAllSongs(server));
         }
         Refresh();
         RefreshButton.IsEnabled = true;

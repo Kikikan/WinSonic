@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -242,6 +243,10 @@ namespace WinSonic.Pages.Control
             }
 
             container.Background = Colors[row.Highlighted].Fill;
+            // What screen readers announce for the row (and how UI tests find it), e.g. "Song title, Artist, Album, 3:05".
+            AutomationProperties.SetName(container, string.Join(", ", Columns
+                .Select(c => row.Content.GetValueOrDefault(c.Item1))
+                .Where(text => !string.IsNullOrEmpty(text))));
         }
 
         /// <summary>The row under the element that raised an input event: walks up to its ListViewItem.</summary>

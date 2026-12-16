@@ -2,13 +2,14 @@
 using System.Collections.Generic;
 using System.Text.Json;
 using Windows.Storage;
+using WinSonic.Model;
 using WinSonic.Model.Settings;
 
 namespace WinSonic.Persistence
 {
     internal class RoamingSettings
     {
-        private readonly ApplicationDataContainer roaming = ApplicationData.Current.RoamingSettings;
+        private readonly ApplicationDataContainer roaming;
 
         public PlayerSettingGroup PlayerSettings { get; private set; }
 
@@ -18,13 +19,20 @@ namespace WinSonic.Persistence
 
         public ServerSettingGroup ServerSettings { get; private set; }
 
-        public RoamingSettings()
+        public RoamingSettings() : this(ApplicationData.Current.RoamingSettings, new PasswordVaultCredentialStore())
         {
+        }
+
+        /// <param name="container">Where settings are kept.</param>
+        /// <param name="credentialStore">Where server secrets are kept; null keeps them in <paramref name="container"/>.</param>
+        public RoamingSettings(ApplicationDataContainer container, ICredentialStore? credentialStore)
+        {
+            roaming = container;
             PlayerSettings = CreateSettings<PlayerSettingGroup, Dictionary<string, string>>();
             AlbumSettings = CreateSettings<AlbumSettingGroup, Dictionary<string, string>>();
             BehaviorSettings = CreateSettings<BehaviorSettingGroup, Dictionary<string, string>>();
             ServerSettings = CreateSettings<ServerSettingGroup, List<Dictionary<string, string>>>(
-                s => s.CredentialStore = new PasswordVaultCredentialStore());
+                s => s.CredentialStore = credentialStore);
             if (ServerSettings.NeedsSave)
             {
                 // Moves secrets saved by older versions into Credential Locker. If that fails, they stay
