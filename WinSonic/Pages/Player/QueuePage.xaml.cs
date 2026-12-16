@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Shapes;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -23,7 +22,6 @@ namespace WinSonic.Pages.Player
         public ObservableCollection<Song> Songs { get; set; } = [];
         private readonly App app;
         private readonly MediaPlaybackList Queue;
-        private Rectangle? PreviousSongRectangle;
         private string RepeatGlyph { get { return GetRepeatGlyph(); } }
         private bool? RepeatChecked { get { return GetRepeatChecked(); } }
 
@@ -60,22 +58,14 @@ namespace WinSonic.Pages.Player
                 RevertPreviousSongColor();
                 if (Queue.CurrentItemIndex < PlayerPlaylist.Instance.Songs.Count)
                 {
-                    var rect = QueueGridTable.GetRectangle((int)Queue.CurrentItemIndex);
-                    QueueGridTable.RectangleColors[rect] = true;
-                    rect.Fill = QueueGridTable.Colors[true].Fill;
-                    PreviousSongRectangle = rect;
+                    QueueGridTable.SetHighlighted((int)Queue.CurrentItemIndex, true);
                 }
             });
         }
 
         private void RevertPreviousSongColor()
         {
-            if (PreviousSongRectangle != null)
-            {
-                QueueGridTable.RectangleColors[PreviousSongRectangle] = false;
-                PreviousSongRectangle.Fill = QueueGridTable.Colors[false].Fill;
-                PreviousSongRectangle = null;
-            }
+            QueueGridTable.ClearHighlights();
         }
 
         private void Page_Loaded(object sender, RoutedEventArgs e)
@@ -115,7 +105,7 @@ namespace WinSonic.Pages.Player
 
         private void ShuffleButton_Click(object sender, RoutedEventArgs e)
         {
-            throw new NotImplementedException(); // TODO
+            // TODO: shuffle is not implemented yet; the button stays disabled until it is.
         }
 
         private CommandBarFlyout QueueGridTable_RowRightTapped(object sender, RowEvent e)

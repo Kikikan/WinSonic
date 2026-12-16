@@ -123,7 +123,7 @@ namespace WinSonic.Pages
                         ["Artist"] = song.Artist,
                         ["Time"] = string.Format("{0:D1}:{1:D2}", duration.Minutes, duration.Seconds),
                     };
-                    SongGridTable.AddRow(dic);
+                    SongGridTable.AddRow(dic, song.IsFavourite);
                 }
                 SongGridTable.ShowContent();
             }
@@ -137,15 +137,6 @@ namespace WinSonic.Pages
         private CommandBarFlyout SongGridTable_RowRightTapped(object sender, RowEvent e)
         {
             return SongCommandBarFlyout.Create([.. Songs], Songs[e.Index], SongGridTable, this, app.RoamingSettings.BehaviorSettings.AlbumDoubleClickBehavior);
-        }
-
-        private void SongGridTable_RowAdded(Microsoft.UI.Xaml.Shapes.Rectangle row, RowEvent e)
-        {
-            if (Songs[e.Index].IsFavourite)
-            {
-                SongGridTable.RectangleColors[row] = true;
-                SongGridTable.GetRectangle(e.Index).Fill = SongGridTable.Colors[true].Fill;
-            }
         }
     }
 }

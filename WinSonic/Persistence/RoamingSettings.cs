@@ -23,10 +23,24 @@ namespace WinSonic.Persistence
             PlayerSettings = CreateSettings<PlayerSettingGroup, Dictionary<string, string>>();
             AlbumSettings = CreateSettings<AlbumSettingGroup, Dictionary<string, string>>();
             BehaviorSettings = CreateSettings<BehaviorSettingGroup, Dictionary<string, string>>();
-            ServerSettings = CreateSettings<ServerSettingGroup, List<Dictionary<string, string>>>();
+            ServerSettings = CreateSettings<ServerSettingGroup, List<Dictionary<string, string>>>(
+                s => s.CredentialStore = new PasswordVaultCredentialStore());
+            if (ServerSettings.NeedsSave)
+            {
+                // Moves secrets saved by older versions into Credential Locker. If that fails, they stay
+                // in the settings and the app keeps working; the move is tried again on the next start.
+                try
+                {
+                    SaveSetting(ServerSettings);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Could not migrate server credentials: {ex}");
+                }
+            }
         }
 
-        public T CreateSettings<T, U>()
+        public T CreateSettings<T, U>(Action<T>? configure = null)
             where U : class, new()
             where T : ISettingGroup<U>, new()
         {
@@ -34,6 +48,7 @@ namespace WinSonic.Persistence
             {
                 throw new NullReferenceException($"Could not create type: {typeof(T)}");
             }
+            configure?.Invoke(setting);
             if (roaming.Values[setting.Key] is string json)
             {
                 U? config = JsonSerializer.Deserialize<U>(json);

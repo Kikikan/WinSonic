@@ -89,14 +89,15 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
             }
             else
             {
-                server = new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, oldServer.PasswordHash, oldServer.Salt);
+                server = new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, oldServer);
             }
-            var rs = await SubsonicApiHelper.Ping(server);
-
-            messageText = rs.Status == ResponseStatus.Ok
-                ? "The connection was successful."
-                : $"Subsonic error: {rs.Error.Message}";
-            IsConnectionSuccessful = rs.Status == ResponseStatus.Ok;
+            await SubsonicApiHelper.Ping(server);
+            messageText = "The connection was successful.";
+            IsConnectionSuccessful = true;
+        }
+        catch (SubsonicApiException ex)
+        {
+            messageText = $"Subsonic error: {ex.Message}";
         }
         catch (TaskCanceledException)
         {

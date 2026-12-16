@@ -14,7 +14,7 @@
             Title = title;
             Artist = artist;
             IsFavourite = isFavourite;
-            CoverImageUrl = new Uri($"{server.Address}/rest/getCoverArt{server.GetStringParameters()}&id={id}");
+            CoverImageUrl = server.BuildUri("getCoverArt", ("id", id));
         }
 
         public Album(AlbumId3 album, Server server) : this(album.Id, album.Name, album.Artist, album.StarredSpecified, server)

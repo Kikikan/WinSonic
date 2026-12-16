@@ -13,9 +13,26 @@
             <RowDefinition Height="auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Grid x:Name="HeaderGrid" Grid.Row="0"/>
-        <ScrollViewer x:Name="GridScrollViewer" Grid.Row="1">
-            <Grid x:Name="GridTableGrid" KeyDown="Grid_KeyDown" IsTabStop="true" AllowFocusOnInteraction="True"/>
-        </ScrollViewer>
+        <Grid x:Name="HeaderGrid" Grid.Row="0" Padding="2 0"/>
+        <!-- ListView virtualizes: only the rows on screen get UI elements, so large libraries stay responsive. -->
+        <ListView x:Name="RowList" Grid.Row="1"
+                  SelectionMode="Single"
+                  ContainerContentChanging="RowList_ContainerContentChanging"
+                  SelectionChanged="RowList_SelectionChanged"
+                  KeyDown="RowList_KeyDown">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid/>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Margin" Value="2"/>
+                    <Setter Property="MinHeight" Value="36"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </ListView.ItemContainerStyle>
+        </ListView>
     </Grid>
 </UserControl>

@@ -23,6 +23,7 @@ public sealed partial class SongsPage : Page
     private readonly List<Song> songList = [];
     private readonly List<Song> shownSongs = [];
     private bool initialized = false;
+    private const int SongPageSize = 500;
     private string? id = null;
 
     public SongsPage()
@@ -59,7 +60,7 @@ public sealed partial class SongsPage : Page
 
     private CommandBarFlyout GridTable_RowRightTapped(object sender, Control.RowEvent e)
     {
-        return SongCommandBarFlyout.Create(songList, songList[e.Index], GridTable, this, Model.Settings.BehaviorSettingGroup.GridTableDoubleClickBehavior.LoadCurrent);
+        return SongCommandBarFlyout.Create(shownSongs, shownSongs[e.Index], GridTable, this, Model.Settings.BehaviorSettingGroup.GridTableDoubleClickBehavior.LoadCurrent);
     }
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
@@ -79,7 +80,7 @@ public sealed partial class SongsPage : Page
 
     private void GridTable_RowDoubleTapped(object sender, Control.RowEvent e)
     {
-        SongCommandBarFlyout.PlayNow(new CommandBarFlyout(), songList[e.Index], songList, Model.Settings.BehaviorSettingGroup.GridTableDoubleClickBehavior.LoadCurrent);
+        SongCommandBarFlyout.PlayNow(new CommandBarFlyout(), shownSongs[e.Index], shownSongs, Model.Settings.BehaviorSettingGroup.GridTableDoubleClickBehavior.LoadCurrent);
     }
 
     private void ClearFilters()
@@ -98,7 +99,18 @@ public sealed partial class SongsPage : Page
         songList.Clear();
         foreach (var server in roamingSettings.ServerSettings.ActiveServers)
         {
-            songList.AddRange((await SubsonicApiHelper.Search(server)).Item1);
+            // Page through search3 instead of asking for 9,999 songs at once, so libraries of any size load fully.
+            int offset = 0;
+            while (true)
+            {
+                var songs = (await SubsonicApiHelper.Search(server, songCount: SongPageSize, songOffset: offset, artistCount: 0, albumCount: 0)).Item1;
+                songList.AddRange(songs);
+                if (songs.Count < SongPageSize)
+                {
+                    break;
+                }
+                offset += songs.Count;
+            }
         }
         Refresh();
         RefreshButton.IsEnabled = true;
@@ -120,7 +132,7 @@ public sealed partial class SongsPage : Page
                     ["Album"] = song.Album,
                     ["Time"] = string.Format("{0:D1}:{1:D2}", duration.Minutes, duration.Seconds),
                 };
-                GridTable.AddRow(dic);
+                GridTable.AddRow(dic, song.IsFavourite);
                 shownSongs.Add(song);
             }
         }
@@ -134,9 +146,9 @@ public sealed partial class SongsPage : Page
             ClearFilters();
             await RefreshSongs();
         }
-        for (int index = 0; index < songList.Count; index++)
+        for (int index = 0; index < shownSongs.Count; index++)
         {
-            if (songList[index].Id == id)
+            if (shownSongs[index].Id == id)
             {
                 GridTable.SelectedIndex = index;
                 break;
@@ -147,14 +159,5 @@ public sealed partial class SongsPage : Page
     private void FavouritesFilterCheckBox_Click(object sender, RoutedEventArgs e)
     {
         Refresh();
-    }
-
-    private void GridTable_RowAdded(Microsoft.UI.Xaml.Shapes.Rectangle row, Control.RowEvent e)
-    {
-        if (shownSongs[e.Index].IsFavourite)
-        {
-            GridTable.RectangleColors[row] = true;
-            GridTable.GetRectangle(e.Index).Fill = GridTable.Colors[true].Fill;
-        }
     }
 }

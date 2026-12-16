@@ -8,102 +8,141 @@ namespace WinSonic.Model
     {
         internal HttpClient Client { get; } = new HttpClient();
         public string Name { get; private set; }
+        /// <summary>Server URL without a trailing slash, e.g. https://example.com/navidrome</summary>
         public string Address { get; private set; }
         public string Username { get; private set; }
-        public string PasswordHash { get; private set; }
-        public string Salt { get; private set; }
         public bool Enabled { get; set; } = true;
         public string Description => $"{Address} ({Username})";
+        /// <summary>Identifies this server's secret in the credential store.</summary>
+        public string CredentialKey => $"{Username}@{Address}";
+
+        // Either the password is known (preferred: a fresh salt can be used per request),
+        // or only a token and salt saved by an older version of the app.
+        private readonly string? _password;
+        private readonly string? _legacyToken;
+        private readonly string? _legacySalt;
+
+        // Media URLs (streams, cover art) use one salt per session so their URLs stay stable and cacheable.
+        private readonly (string Token, string Salt) _sessionAuth;
 
         public Server(string name, string uri, string username, string password)
         {
             Name = name;
-            Address = uri;
+            Address = NormalizeAddress(uri);
             Username = username;
-            var pass = GetPassword(password);
-            PasswordHash = pass.Item1;
-            Salt = pass.Item2;
+            _password = password;
+            _sessionAuth = CreateAuth();
             InitClient();
         }
 
-        public Server(string name, string uri, string username, string passwordHash, string salt)
+        /// <summary>Creates a server with new connection details that keeps the credentials of <paramref name="credentialsFrom"/>.</summary>
+        public Server(string name, string uri, string username, Server credentialsFrom)
         {
             Name = name;
-            Address = uri;
+            Address = NormalizeAddress(uri);
             Username = username;
-            PasswordHash = passwordHash;
-            Salt = salt;
+            _password = credentialsFrom._password;
+            _legacyToken = credentialsFrom._legacyToken;
+            _legacySalt = credentialsFrom._legacySalt;
+            _sessionAuth = CreateAuth();
             InitClient();
         }
 
-        public Server(Dictionary<string, string> data)
+        /// <param name="data">Settings saved by <see cref="ToDictionary"/>.</param>
+        /// <param name="secret">The value from <see cref="SerializeCredentials"/>, or null to use the token
+        /// and salt stored in <paramref name="data"/> by older versions.</param>
+        public Server(Dictionary<string, string> data, string? secret)
         {
             Name = data["name"];
-            Address = data["address"];
+            Address = NormalizeAddress(data["address"]);
             Username = data["username"];
-            PasswordHash = data["password"];
-            Salt = data["salt"];
-            Enabled = data.ContainsKey("enabled") ? bool.Parse(data["enabled"]) : true;
+            Enabled = !data.TryGetValue("enabled", out var enabled) || bool.Parse(enabled);
+            if (secret != null && secret.StartsWith("p:"))
+            {
+                _password = secret[2..];
+            }
+            else if (secret != null && secret.StartsWith("t:") && secret.IndexOf(':', 2) is int split && split > 0)
+            {
+                _legacyToken = secret[2..split];
+                _legacySalt = secret[(split + 1)..];
+            }
+            else
+            {
+                _legacyToken = data.GetValueOrDefault("password");
+                _legacySalt = data.GetValueOrDefault("salt");
+            }
+            _sessionAuth = CreateAuth();
             InitClient();
         }
 
         private void InitClient()
         {
-            Client.BaseAddress = new Uri(Address);
+            // The trailing slash makes relative request paths keep any subpath, e.g. https://host/navidrome/rest/ping.
+            Client.BaseAddress = new Uri(Address + "/");
             Client.Timeout = TimeSpan.FromSeconds(10);
         }
 
+        private static string NormalizeAddress(string uri) => uri.Trim().TrimEnd('/');
+
+        /// <summary>Settings to persist. Contains no secrets: those go through <see cref="SerializeCredentials"/>.</summary>
         public Dictionary<string, string> ToDictionary()
         {
-            var d = new Dictionary<string, string>
+            return new Dictionary<string, string>
             {
                 ["name"] = Name,
                 ["address"] = Address,
                 ["username"] = Username,
-                ["password"] = PasswordHash,
-                ["salt"] = Salt,
                 ["enabled"] = Enabled.ToString()
             };
-            return d;
         }
 
+        public string SerializeCredentials()
+        {
+            return _password != null ? $"p:{_password}" : $"t:{_legacyToken}:{_legacySalt}";
+        }
+
+        /// <summary>Authentication parameters with a fresh salt, for API requests.</summary>
         public List<(string, string)> GetParameters()
         {
-            return [("c", "winsonic"), ("u", Username), ("t", PasswordHash), ("s", Salt), ("v", "1.16.1")];
+            var (token, salt) = CreateAuth();
+            return AuthParameters(token, salt);
         }
 
-        public string GetStringParameters()
+        /// <summary>A URL for an endpoint such as stream or getCoverArt, with authentication and escaped parameters.</summary>
+        public Uri BuildUri(string endpoint, params (string, string?)[] parameters)
         {
-            return $"?{string.Join('&', GetParameters().Select(SubsonicApiHelper.GetParameterString))}";
+            var all = AuthParameters(_sessionAuth.Token, _sessionAuth.Salt).Concat(parameters.Select(p => (p.Item1, p.Item2 ?? "")));
+            return new Uri($"{Address}/rest/{endpoint}?{string.Join('&', all.Select(SubsonicApiHelper.GetParameterString))}");
         }
 
-        private static (string, string) GetPassword(string password)
+        private List<(string, string)> AuthParameters(string token, string salt)
         {
-            string salt = GenerateRandomAlphanumericString(32);
-            MD5 md5 = MD5.Create();
+            return [("c", "winsonic"), ("u", Username), ("t", token), ("s", salt), ("v", "1.16.1")];
+        }
 
-            string hash = BitConverter.ToString(md5.ComputeHash(Encoding.UTF8.GetBytes(password + salt)));
-            hash = hash.ToLower().Replace("-", "");
-            return (hash, salt);
+        private (string Token, string Salt) CreateAuth()
+        {
+            if (_password == null)
+            {
+                return (_legacyToken ?? "", _legacySalt ?? "");
+            }
+            string salt = GenerateRandomAlphanumericString(16);
+            return (Md5Hex(_password + salt), salt);
+        }
+
+        private static string Md5Hex(string text)
+        {
+            return Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
         }
 
         static string GenerateRandomAlphanumericString(int length)
         {
             const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
             var result = new StringBuilder(length);
-
-            using (var rng = RandomNumberGenerator.Create())
+            for (int i = 0; i < length; i++)
             {
-                byte[] uintBuffer = new byte[4];
-
-                for (int i = 0; i < length; i++)
-                {
-                    rng.GetBytes(uintBuffer);
-                    uint num = BitConverter.ToUInt32(uintBuffer, 0);
-                    result.Append(chars[(int)(num % (uint)chars.Length)]);
-                }
+                result.Append(chars[RandomNumberGenerator.GetInt32(chars.Length)]);
             }
-
             return result.ToString();
         }
     }

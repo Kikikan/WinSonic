@@ -101,7 +101,8 @@ namespace WinSonic
 
         private void ContentFrame_NavigationFailed(object sender, NavigationFailedEventArgs e)
         {
-            throw new Exception("Failed to load Page " + e.SourcePageType.FullName);
+            e.Handled = true;
+            ((App)Application.Current).ShowError($"Could not open {e.SourcePageType.Name}", e.Exception);
         }
 
         private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)

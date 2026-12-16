@@ -73,7 +73,7 @@ namespace WinSonic.Pages.Details
                         ["Album"] = song.Album,
                         ["Time"] = string.Format("{0:D1}:{1:D2}", duration.Minutes, duration.Seconds),
                     };
-                    SongGridTable.AddRow(dic);
+                    SongGridTable.AddRow(dic, song.IsFavourite);
                     i++;
                 }
                 SongGridTable.ShowContent();
@@ -150,15 +150,6 @@ namespace WinSonic.Pages.Details
                     await SubsonicApiHelper.DeletePlaylist(DetailedObject.ApiObject.Server, DetailedObject.ApiObject.Id);
                     app?.Window?.NavFrame.GoBack();
                 }
-            }
-        }
-
-        private void SongGridTable_RowAdded(Microsoft.UI.Xaml.Shapes.Rectangle row, RowEvent e)
-        {
-            if (Playlist.Songs[e.Index].IsFavourite)
-            {
-                SongGridTable.RectangleColors[row] = true;
-                SongGridTable.GetRectangle(e.Index).Fill = SongGridTable.Colors[true].Fill;
             }
         }
     }

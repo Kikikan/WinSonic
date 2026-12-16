@@ -62,12 +62,13 @@ namespace WinSonic.Model.Api
             var artists = new List<DetailedArtist>();
             if (rs != null && rs.Artists != null)
             {
+                // One request for the whole list. Biographies are loaded by the artist page when it opens,
+                // and images come from getCoverArt, instead of a getArtistInfo2 call per artist.
                 foreach (var index in rs.Artists.Index)
                 {
                     foreach (var artist in index.Artist)
                     {
-                        var artistRs = await GetArtistInfo(server, artist.Id);
-                        artists.Add(new DetailedArtist(server, index.Name, artist.Id, artist.Name, artistRs.Biography, artist.StarredSpecified, artistRs.SmallImageUrl, artistRs.MediumImageUrl, artistRs.LargeImageUrl));
+                        artists.Add(new DetailedArtist(server, artist, index.Name));
                     }
                 }
             }
@@ -112,23 +113,9 @@ namespace WinSonic.Model.Api
                 Album albumObj = new(album, artist.Server);
                 albums.Add(albumObj);
             }
-            var list = new List<Song>();
-
-            foreach (var album in albums)
-            {
-                if (album != null)
-                {
-                    var rs = await GetAlbum(album.Server, album.Id);
-                    if (rs != null)
-                    {
-                        foreach (var child in rs.Song)
-                        {
-                            list.Add(new Song(child, album.Server));
-                        }
-                    }
-                }
-            }
-            return list;
+            // Fetch the albums in parallel; Task.WhenAll keeps their order.
+            var results = await Task.WhenAll(albums.Select(album => GetAlbum(album.Server, album.Id)));
+            return [.. results.Where(rs => rs != null).SelectMany(rs => rs.Song.Select(child => new Song(child, artist.Server)))];
         }
 
         /// <param name="submission">false: "now playing" notification only. true: records the play (play count, last.fm/ListenBrainz scrobble).</param>
@@ -233,7 +220,7 @@ namespace WinSonic.Model.Api
 
         private static async Task<Response> Execute(Server server, string baseUrl, List<(string, string)> parameters)
         {
-            var urls = GetUrls(baseUrl, server.GetParameters(), parameters);
+            var urls = GetUrls(ToRelativePath(baseUrl), server.GetParameters(), parameters);
             if (urls.Count > 1)
             {
                 string urlStrings = string.Join(";", urls);
@@ -249,7 +236,7 @@ namespace WinSonic.Model.Api
                                                                  List<(string, string)> optionalParameters)
         {
             requiredParameters.AddRange(server.GetParameters());
-            var urls = GetUrls(baseUrl, requiredParameters, optionalParameters);
+            var urls = GetUrls(ToRelativePath(baseUrl), requiredParameters, optionalParameters);
             if (urls.Count > 1)
             {
                 var tasks = urls.Select(url => Execute(server.Client, url));
@@ -291,15 +278,27 @@ namespace WinSonic.Model.Api
 
         internal static string GetParameterString((string, string) parameter)
         {
-            return $"{parameter.Item1}={parameter.Item2}";
+            return $"{Uri.EscapeDataString(parameter.Item1)}={Uri.EscapeDataString(parameter.Item2 ?? "")}";
         }
+
+        /// <summary>
+        /// "/rest/ping" would resolve against the host root and drop a subpath such as /navidrome;
+        /// "rest/ping" resolves against the server address.
+        /// </summary>
+        private static string ToRelativePath(string path) => path.TrimStart('/');
 
         private static async Task<Response> Execute(HttpClient client, string url)
         {
             using HttpResponseMessage response = await client.GetAsync(url);
             response.EnsureSuccessStatusCode();
             string rs = await response.Content.ReadAsStringAsync();
-            return DeserializeXml(rs);
+            var result = DeserializeXml(rs);
+            if (result.Status == ResponseStatus.Failed)
+            {
+                // Subsonic reports errors with HTTP 200 and status="failed".
+                throw new SubsonicApiException(result.Error?.Code ?? 0, result.Error?.Message ?? "The server reported an error.");
+            }
+            return result;
         }
 
         private static Response DeserializeXml(string xml)

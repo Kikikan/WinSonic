@@ -57,9 +57,8 @@ namespace WinSonic.Controls
             gridTable.ShowContent();
             if (!currentSong)
             {
-                var rect = gridTable.GetRectangle(PlayerPlaylist.Instance.SongIndex);
-                gridTable.RectangleColors[rect] = true;
-                rect.Fill = gridTable.Colors[true].Fill;
+                gridTable.ClearHighlights();
+                gridTable.SetHighlighted(PlayerPlaylist.Instance.SongIndex, true);
             }
             flyout.Hide();
         }

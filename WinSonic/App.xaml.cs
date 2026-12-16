@@ -1,6 +1,11 @@
 ﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using System;
+using System.Diagnostics;
+using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
+using WinSonic.Model;
 using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -47,6 +52,8 @@ namespace WinSonic
         public App()
         {
             InitializeComponent();
+            UnhandledException += App_UnhandledException;
+            TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
             MediaPlaybackList.CurrentItemChanged += MediaPlaybackList_CurrentItemChanged;
             PlayerPlaylist.Instance.SongAdded += Instance_SongAdded;
             PlayerPlaylist.Instance.SongRemoved += Instance_SongRemoved;
@@ -80,9 +87,71 @@ namespace WinSonic
             double threshold = Math.Min(durationSeconds / 2, 240);
             if (sender.Position.TotalSeconds >= threshold && Interlocked.Exchange(ref playSubmitted, 1) == 0)
             {
-                await SubsonicApiHelper.Scrobble(song.Server, song.Id, submission: true);
+                await TryScrobble(song, submission: true);
             }
         }
+
+        /// <summary>Scrobbling is best effort: a failure is logged, not shown.</summary>
+        private static async Task TryScrobble(Song song, bool submission)
+        {
+            try
+            {
+                await SubsonicApiHelper.Scrobble(song.Server, song.Id, submission);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Scrobble failed for {song.Id}: {ex.Message}");
+            }
+        }
+
+        private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+        {
+            // Most handlers are async void, so a server or network error would otherwise close the app.
+            e.Handled = true;
+            Debug.WriteLine(e.Exception);
+            ShowError("Something went wrong", e.Exception);
+        }
+
+        private bool errorDialogOpen = false;
+
+        /// <summary>Shows an error dialog in the main window. Only one is shown at a time.</summary>
+        public void ShowError(string title, Exception exception)
+        {
+            Window?.DispatcherQueue.TryEnqueue(async () =>
+            {
+                if (errorDialogOpen || Window.Content?.XamlRoot is not XamlRoot root)
+                {
+                    return;
+                }
+                errorDialogOpen = true;
+                try
+                {
+                    await new ContentDialog
+                    {
+                        Title = title,
+                        Content = DescribeError(exception),
+                        CloseButtonText = "OK",
+                        XamlRoot = root,
+                    }.ShowAsync();
+                }
+                catch (Exception)
+                {
+                    // Another dialog is already open in this window.
+                }
+                finally
+                {
+                    errorDialogOpen = false;
+                }
+            });
+        }
+
+        private static string DescribeError(Exception exception) => exception switch
+        {
+            SubsonicApiException ex => $"The server returned an error: {ex.Message}",
+            TaskCanceledException => "The server did not respond in time.",
+            HttpRequestException ex => $"Could not reach the server: {ex.Message}",
+            _ => exception.Message,
+        };
 
         private void MediaPlayer_VolumeChanged(MediaPlayer sender, object args)
         {
@@ -107,7 +176,7 @@ namespace WinSonic
                     var song = PlayerPlaylist.Instance.Songs[PlayerPlaylist.Instance.SongIndex];
                     currentSong = song;
                     Interlocked.Exchange(ref playSubmitted, 0);
-                    await SubsonicApiHelper.Scrobble(song.Server, song.Id);
+                    await TryScrobble(song, submission: false);
                 }
                 else
                 {

@@ -23,9 +23,9 @@
             LargeImageUri = !string.IsNullOrEmpty(largeImageUri) ? new Uri(largeImageUri) : null;
         }
 
-        public DetailedArtist(Server server, ArtistId3 artist) : base(artist.Id, server)
+        public DetailedArtist(Server server, ArtistId3 artist, string? key = null) : base(artist.Id, server)
         {
-            Key = artist.Name[..1];
+            Key = key ?? artist.Name[..1];
             Name = artist.Name;
             Biography = "";
             IsFavourite = artist.StarredSpecified;
@@ -37,9 +37,9 @@
             }
             else
             {
-                SmallImageUri = new Uri($"{server.Address}/rest/getCoverArt{server.GetStringParameters()}&id={artist.CoverArt}");
-                MediumImageUri = new Uri($"{server.Address}/rest/getCoverArt{server.GetStringParameters()}&id={artist.CoverArt}");
-                LargeImageUri = new Uri($"{server.Address}/rest/getCoverArt{server.GetStringParameters()}&id={artist.CoverArt}");
+                SmallImageUri = server.BuildUri("getCoverArt", ("id", artist.CoverArt));
+                MediumImageUri = SmallImageUri;
+                LargeImageUri = SmallImageUri;
             }
         }
 

@@ -25,8 +25,8 @@
             IsFavourite = child.StarredSpecified;
             Duration = child.Duration;
             ContentType = child.ContentType;
-            CoverImageUri = new Uri($"{server.Address}/rest/getCoverArt{server.GetStringParameters()}&id={child.CoverArt}");
-            StreamUri = new Uri($"{server.Address}/rest/stream{server.GetStringParameters()}&id={Id}&format=raw&estimateContentLength=true");
+            CoverImageUri = server.BuildUri("getCoverArt", ("id", child.CoverArt));
+            StreamUri = server.BuildUri("stream", ("id", Id), ("format", "raw"), ("estimateContentLength", "true"));
         }
 
         public override string ToString()

@@ -64,15 +64,6 @@ namespace WinSonic.Pages
             }
         }
 
-        private void PlaylistGridTable_RowAdded(Microsoft.UI.Xaml.Shapes.Rectangle row, RowEvent e)
-        {
-            if (string.Equals(playlists[e.Index].Owner, playlistServerMap[playlists[e.Index]].Username, StringComparison.OrdinalIgnoreCase))
-            {
-                PlaylistGridTable.RectangleColors[row] = true;
-                PlaylistGridTable.GetRectangle(e.Index).Fill = PlaylistGridTable.Colors[true].Fill;
-            }
-        }
-
         private async void Page_Loaded(object sender, RoutedEventArgs e)
         {
             RefreshButton.IsEnabled = false;
@@ -124,7 +115,7 @@ namespace WinSonic.Pages
                     ["Owner"] = playlist.Owner,
                     ["Tracks"] = playlist.SongCount.ToString(),
                 };
-                PlaylistGridTable.AddRow(dic);
+                PlaylistGridTable.AddRow(dic, string.Equals(playlist.Owner, playlistServerMap[playlist].Username, StringComparison.OrdinalIgnoreCase));
             }
             PlaylistGridTable.ShowContent();
         }

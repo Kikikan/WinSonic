@@ -114,9 +114,7 @@ namespace WinSonic.Controls
                 var index = songs.IndexOf(song);
                 if (index != -1)
                 {
-                    var rect = gridTable.GetRectangle(index);
-                    gridTable.RectangleColors[rect] = song.IsFavourite;
-                    rect.Fill = gridTable.Colors[song.IsFavourite].Fill;
+                    gridTable.SetHighlighted(index, song.IsFavourite);
                 }
             }
             flyout.Hide();

@@ -10,6 +10,12 @@ namespace WinSonic.Model.Settings
         public ImmutableList<Server> ActiveServers { get { return _servers.Where(s => s.Enabled).ToImmutableList(); } }
         public ImmutableList<Server> Servers { get => _servers.ToImmutableList(); }
 
+        /// <summary>Where server secrets are kept. When null, they are stored with the other settings.</summary>
+        public ICredentialStore? CredentialStore { get; set; }
+
+        /// <summary>True when the loaded settings still contain secrets and should be saved again to move them out.</summary>
+        public bool NeedsSave { get; private set; }
+
         public delegate void ServerHandler(Server server, ServerOperation operation);
         public event ServerHandler? ServerChanged;
 
@@ -17,13 +23,37 @@ namespace WinSonic.Model.Settings
         {
             foreach (var config in settings)
             {
-                _servers.Add(new(config));
+                string key = $"{config["username"]}@{config["address"].Trim().TrimEnd('/')}";
+                // Prefer the credential store; fall back to a secret kept in the settings (written when the store
+                // failed), and finally to the token and salt that versions before the credential store saved.
+                string? secret = CredentialStore?.Read(key) ?? config.GetValueOrDefault("secret");
+                if (CredentialStore != null && (config.ContainsKey("password") || config.ContainsKey("secret")))
+                {
+                    // The secret is still in the settings: save again to move it to the credential store.
+                    NeedsSave = true;
+                }
+                _servers.Add(new(config, secret));
             }
         }
 
         List<Dictionary<string, string>> ISettingGroup<List<Dictionary<string, string>>>.ToData()
         {
-            return [.. _servers.Select(a => a.ToDictionary())];
+            NeedsSave = false;
+            return [.. _servers.Select(server =>
+            {
+                var data = server.ToDictionary();
+                string secret = server.SerializeCredentials();
+                // Only leave the secret out of the settings once the store has it, so a failure never loses it.
+                bool stored = CredentialStore != null
+                    && CredentialStore.Write(server.CredentialKey, secret)
+                    && CredentialStore.Read(server.CredentialKey) == secret;
+                if (!stored)
+                {
+                    data["secret"] = secret;
+                    NeedsSave = CredentialStore != null;
+                }
+                return data;
+            })];
         }
 
         public async Task<List<Server>> InitializeServers()
@@ -80,6 +110,7 @@ namespace WinSonic.Model.Settings
             }
             _servers.RemoveAt(index);
             _servers.Insert(index, newServer);
+            CredentialStore?.Delete(oldServer.CredentialKey);
             ServerChanged?.Invoke(oldServer, ServerOperation.REMOVED);
             ServerChanged?.Invoke(newServer, ServerOperation.ADDED);
             return true;
@@ -88,6 +119,7 @@ namespace WinSonic.Model.Settings
         public void RemoveServer(Server server)
         {
             _servers.Remove(server);
+            CredentialStore?.Delete(server.CredentialKey);
             ServerChanged?.Invoke(server, ServerOperation.REMOVED);
         }
 

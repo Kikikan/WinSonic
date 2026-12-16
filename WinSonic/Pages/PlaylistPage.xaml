@@ -24,7 +24,6 @@
             </AppBarButton>
         </CommandBar>
         <control:GridTable x:Name="PlaylistGridTable" Grid.Row="1" Margin="0 0 20 0"
-                           RowTapped="PlaylistGridTable_RowTapped"
-                           RowAdded="PlaylistGridTable_RowAdded"/>
+                           RowTapped="PlaylistGridTable_RowTapped"/>
     </Grid>
 </Page>
