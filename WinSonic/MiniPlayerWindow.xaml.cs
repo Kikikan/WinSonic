@@ -4,9 +4,7 @@ using Microsoft.UI.Xaml;
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using Windows.Media.Playback;
 using WinSonic.Model.Api;
-using WinSonic.Model.Player;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -21,26 +19,16 @@ namespace WinSonic
         private nint _hwnd;
         private WindowProc? _newWndProc;
         private nint _oldWndProc;
-        private readonly MediaPlaybackList _mediaPlaybackList;
         private Song? _currentSong;
         public Song? CurrentSong { get { return _currentSong; } set { _currentSong = value; DispatcherQueue.TryEnqueue(() => OnPropertyChanged(nameof(CurrentSong))); } }
 
         public MiniPlayerWindow()
         {
             this.InitializeComponent();
-            if (Application.Current is App app)
-            {
-                _mediaPlaybackList = app.MediaPlaybackList;
-                _mediaPlaybackList.CurrentItemChanged += _mediaPlaybackList_CurrentItemChanged;
-                if (PlayerPlaylist.Instance.Songs.Count > 0)
-                {
-                    CurrentSong = PlayerPlaylist.Instance.Songs[(int)_mediaPlaybackList.CurrentItemIndex];
-                }
-            }
-            else
-            {
-                throw new Exception("Application is not an App.");
-            }
+            CurrentSong = App.Current.Player.CurrentSong;
+            App.Current.Player.CurrentSongChanged += Player_CurrentSongChanged;
+            // The mini player is opened and closed often; stop following the player when it closes.
+            Closed += (_, _) => App.Current.Player.CurrentSongChanged -= Player_CurrentSongChanged;
 
             this.ExtendsContentIntoTitleBar = true;
             this.SetTitleBar(null);
@@ -79,15 +67,12 @@ namespace WinSonic
             this.Activate();
             SetForegroundWindow(_hwnd);
 
-            MiniMediaPlayer.SetMediaPlayer(MainWindow.Instance?.SharedMediaPlayer);
+            MiniMediaPlayer.SetMediaPlayer(App.Current.Player.MediaPlayer);
         }
 
-        private void _mediaPlaybackList_CurrentItemChanged(MediaPlaybackList sender, CurrentMediaPlaybackItemChangedEventArgs args)
+        private void Player_CurrentSongChanged(object? sender, Song? song)
         {
-            if (sender.CurrentItemIndex < PlayerPlaylist.Instance.Songs.Count)
-            {
-                CurrentSong = PlayerPlaylist.Instance.Songs[(int)sender.CurrentItemIndex];
-            }
+            CurrentSong = song;
         }
 
         private void HookWindowMessages()

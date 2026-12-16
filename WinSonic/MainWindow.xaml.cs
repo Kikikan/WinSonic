@@ -12,10 +12,8 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using Windows.Media.Playback;
 using WinRT.Interop;
 using WinSonic.Model.Api;
-using WinSonic.Model.Player;
 using WinSonic.Pages;
 using WinSonic.Pages.Details;
 using WinSonic.ViewModel;
@@ -42,7 +40,6 @@ namespace WinSonic
             DispatcherQueue.TryEnqueue(() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName)));
 
         public Song? Song { get; private set; }
-        private readonly MediaPlaybackList MediaPlaybackList;
         public ICommand ShowWindowCommand { get; }
         public ICommand DoubleClickCommand { get; }
         public ICommand? CancelCloseCommand { get; }
@@ -50,7 +47,6 @@ namespace WinSonic
         public ICommand ShowMiniPlayerCommand => new RelayCommand(ShowMiniPlayerFlyout);
         private MiniPlayerWindow? _miniPlayerWindow;
 
-        public MediaPlayer SharedMediaPlayer => MediaPlayerElement.MediaPlayer; // Expose MediaPlayer
 
         internal ImmutableList<Suggestion> Suggestions { get; private set; } = [];
         internal event EventHandler SuggestionsChanged;
@@ -67,29 +63,14 @@ namespace WinSonic
             ExitApplicationCommand = new RelayCommand(ExitApplication);
             DoubleClickCommand = new RelayCommand(DoubleClick);
 
-            if (Application.Current is App app)
-            {
-                MediaPlayerElement.SetMediaPlayer(app.MediaPlayer);
-                MediaPlaybackList = app.MediaPlaybackList;
-                MediaPlaybackList.CurrentItemChanged += MediaPlaybackList_CurrentItemChanged;
-            }
-            else
-            {
-                throw new Exception("Application is not an App.");
-            }
+            MediaPlayerElement.SetMediaPlayer(App.Current.Player.MediaPlayer);
+            App.Current.Player.CurrentSongChanged += Player_CurrentSongChanged;
             AppWindow.Resize(new Windows.Graphics.SizeInt32(975, 900));
         }
 
-        private void MediaPlaybackList_CurrentItemChanged(MediaPlaybackList sender, CurrentMediaPlaybackItemChangedEventArgs args)
+        private void Player_CurrentSongChanged(object? sender, Song? song)
         {
-            if (MediaPlaybackList.CurrentItemIndex < PlayerPlaylist.Instance.Songs.Count)
-            {
-                Song = PlayerPlaylist.Instance.Songs[(int)MediaPlaybackList.CurrentItemIndex];
-            }
-            else
-            {
-                Song = null;
-            }
+            Song = song;
             OnPropertyChanged(nameof(Song));
         }
 
@@ -332,7 +313,7 @@ namespace WinSonic
                     {
                         if (ContentFrame.Content is SongsPage page)
                         {
-                            await page.SelectSong(suggestion.Object.Id);
+                            page.SelectSong(suggestion.Object.Id);
                         }
                     }
                 }

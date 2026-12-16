@@ -103,6 +103,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Model\WinSonic.Model.csproj" />
+    <ProjectReference Include="..\ViewModels\WinSonic.ViewModels.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Page Update="Controls\SettingBar.xaml">

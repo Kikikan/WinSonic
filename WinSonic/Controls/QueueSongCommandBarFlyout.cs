@@ -1,21 +1,12 @@
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
-using Windows.Media.Playback;
-using WinSonic.Model.Player;
-using WinSonic.Pages.Control;
 
 namespace WinSonic.Controls
 {
-    public class QueueSongCommandBarFlyout
+    /// <summary>The right-click menu of a song in the queue.</summary>
+    public static class QueueSongCommandBarFlyout
     {
-        public delegate void RemoveHandler();
-        public static CommandBarFlyout Create(GridTable gridTable, uint index, MediaPlaybackList playlist)
+        /// <param name="index">The song's position in <see cref="Player.PlayerService.Queue"/>.</param>
+        public static CommandBarFlyout Create(int index)
         {
             var flyout = new CommandBarFlyout { AlwaysExpanded = true };
 
@@ -24,43 +15,28 @@ namespace WinSonic.Controls
                 Label = "Play",
                 Icon = new FontIcon { Glyph = "\uE768" }
             };
-            playButton.Click += (_, _) => Play(playlist, index, flyout);
+            playButton.Click += (_, _) =>
+            {
+                App.Current.Player.PlayAt(index);
+                flyout.Hide();
+            };
 
             var removeButton = new AppBarButton
             {
                 Label = "Remove",
                 Icon = new FontIcon { Glyph = "\uE738" }
             };
-            removeButton.Click += (_, _) => Remove(index, gridTable, flyout);
+            removeButton.Click += (_, _) =>
+            {
+                // The queue page refreshes itself from PlayerService.QueueChanged.
+                App.Current.Player.Remove(index);
+                flyout.Hide();
+            };
 
             flyout.PrimaryCommands.Add(playButton);
             flyout.PrimaryCommands.Add(removeButton);
 
             return flyout;
-        }
-
-        private static void Play(MediaPlaybackList playlist, uint index, CommandBarFlyout flyout)
-        {
-            if (Application.Current is App app)
-            {
-                app.ForcefulSongChange = true;
-            }
-            playlist.MoveTo(index);
-            flyout.Hide();
-        }
-
-        private static void Remove(uint index, GridTable gridTable, CommandBarFlyout flyout)
-        {
-            bool currentSong = PlayerPlaylist.Instance.SongIndex == index;
-            PlayerPlaylist.Instance.RemoveSong((int)index);
-            gridTable.RemoveRow((int)index);
-            gridTable.ShowContent();
-            if (!currentSong)
-            {
-                gridTable.ClearHighlights();
-                gridTable.SetHighlighted(PlayerPlaylist.Instance.SongIndex, true);
-            }
-            flyout.Hide();
         }
     }
 }

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="WinSonic.Pages.SongsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -36,6 +36,7 @@
             </AppBarButton>
         </CommandBar>
         <control:GridTable x:Name="GridTable" Grid.Row="1" Margin="0 0 20 0"
+                           ItemsSource="{x:Bind ViewModel.Songs, Mode=OneWay}"
                            RowDoubleTapped="GridTable_RowDoubleTapped"
                            RowRightTapped="GridTable_RowRightTapped"/>
     </Grid>

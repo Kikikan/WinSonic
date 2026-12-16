@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using WinSonic.Model;
 using WinSonic.Model.Api;
@@ -31,11 +32,16 @@ namespace WinSonic.Pages
             InitializeComponent();
             NavigationCacheMode = NavigationCacheMode.Enabled;
             PlaylistGridTable.Columns = [
-                ("Name", new GridLength(4, GridUnitType.Star)),
-                ("Description", new GridLength(3, GridUnitType.Star)),
-                ("Owner", new GridLength(2, GridUnitType.Star)),
-                ("Tracks", new GridLength(80, GridUnitType.Pixel))
+                GridTableColumn.For<Playlist>("Name", new GridLength(4, GridUnitType.Star), p => p.Name),
+                GridTableColumn.For<Playlist>("Description", new GridLength(3, GridUnitType.Star), p => p.Comment),
+                GridTableColumn.For<Playlist>("Owner", new GridLength(2, GridUnitType.Star), p => p.Owner),
+                GridTableColumn.For<Playlist>("Tracks", new GridLength(80, GridUnitType.Pixel), p => p.SongCount.ToString(), p => p.SongCount),
             ];
+            // The user's own playlists stand out.
+            // The map is refilled during a refresh, while the table may still be drawing the previous playlists.
+            PlaylistGridTable.Highlight = item => item is Playlist playlist
+                && playlistServerMap.TryGetValue(playlist, out var server)
+                && string.Equals(playlist.Owner, server.Username, StringComparison.OrdinalIgnoreCase);
             roamingSettings.ServerSettings.ServerChanged += ServerSettings_ServerChanged;
         }
 
@@ -58,7 +64,7 @@ namespace WinSonic.Pages
         {
             if (Application.Current is App app)
             {
-                var selected = playlists[e.Index];
+                var selected = (Playlist)e.Item;
                 InfoWithPicture playlistInfo = new(new ApiObject(selected.Id, playlistServerMap[selected]), null, selected.Name, selected.Owner, false, typeof(AlbumDetailPage), selected.Name[..1]);
                 app.Window?.NavFrame.Navigate(typeof(PlaylistDetailPage), playlistInfo, new DrillInNavigationTransitionInfo());
             }
@@ -105,19 +111,8 @@ namespace WinSonic.Pages
 
         private void RefreshGridTable()
         {
-            PlaylistGridTable.Clear();
-            foreach (var playlist in playlists)
-            {
-                Dictionary<string, string?> dic = new()
-                {
-                    ["Name"] = playlist.Name,
-                    ["Description"] = playlist.Comment,
-                    ["Owner"] = playlist.Owner,
-                    ["Tracks"] = playlist.SongCount.ToString(),
-                };
-                PlaylistGridTable.AddRow(dic, string.Equals(playlist.Owner, playlistServerMap[playlist].Username, StringComparison.OrdinalIgnoreCase));
-            }
-            PlaylistGridTable.ShowContent();
+            // A copy: the table keeps its list while InitializeCollections refills this one.
+            PlaylistGridTable.ItemsSource = playlists.ToList();
         }
     }
 }

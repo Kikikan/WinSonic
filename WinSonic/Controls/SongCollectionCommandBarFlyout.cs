@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using WinSonic.Model.Api;
-using WinSonic.Model.Player;
 using WinSonic.Pages.Dialog;
 using WinSonic.ViewModel;
 
@@ -68,25 +67,19 @@ namespace WinSonic.Controls
 
         public static void PlayNow(List<Song> songs, CommandBarFlyout? flyout)
         {
-            PlayerPlaylist.Instance.ClearSongs();
-            AddToQueue(songs, flyout);
+            App.Current.Player.PlayNow(songs);
+            flyout?.Hide();
         }
 
         public static void PlayNext(List<Song> songs, CommandBarFlyout? flyout)
         {
-            for (int i = songs.Count - 1; i >= 0; i--)
-            {
-                PlayerPlaylist.Instance.AddNextSong(songs[i]);
-            }
+            App.Current.Player.PlayNext(songs);
             flyout?.Hide();
         }
 
         public static void AddToQueue(List<Song> songs, CommandBarFlyout? flyout)
         {
-            foreach (var song in songs)
-            {
-                PlayerPlaylist.Instance.AddSong(song);
-            }
+            App.Current.Player.Enqueue(songs);
             flyout?.Hide();
         }
 

@@ -50,6 +50,7 @@
             </Grid.RowDefinitions>
             <controls:SongCollectionCommandBar x:Name="CommandBar" Grid.Row="0"/>
             <control:GridTable x:Name="SongGridTable" Grid.Row="1" Margin="0 10 0 0"
+                                ItemsSource="{x:Bind ViewModel.Songs, Mode=OneWay}"
                                 RowDoubleTapped="SongGridTable_RowDoubleTapped"
                                 RowRightTapped="SongGridTable_RowRightTapped"/>
         </Grid>

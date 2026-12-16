@@ -4,9 +4,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.ComponentModel;
-using Windows.Media.Playback;
 using WinSonic.Model.Api;
-using WinSonic.Model.Player;
 using WinSonic.Pages.Player;
 
 // To learn more about WinUI, the WinUI project structure,
@@ -26,37 +24,17 @@ namespace WinSonic.Pages
         private Song? Song;
 
         private int previousSelectedIndex = -1;
-        private readonly MediaPlaybackList MediaPlaybackList;
 
         public PlayerPage()
         {
             InitializeComponent();
-            if (Application.Current is App app)
-            {
-                MediaPlaybackList = app.MediaPlaybackList;
-                MediaPlaybackList.CurrentItemChanged += MediaPlaybackList_CurrentItemChanged;
-                if (app.MediaPlaybackList.CurrentItem != null)
-                {
-                    Song = PlayerPlaylist.Instance.Songs[(int)app.MediaPlaybackList.CurrentItemIndex];
-                    OnPropertyChanged(nameof(Song));
-                }
-            }
-            else
-            {
-                throw new Exception("Application is not an App.");
-            }
+            Song = App.Current.Player.CurrentSong;
+            App.Current.Player.CurrentSongChanged += Player_CurrentSongChanged;
         }
 
-        private void MediaPlaybackList_CurrentItemChanged(MediaPlaybackList sender, CurrentMediaPlaybackItemChangedEventArgs args)
+        private void Player_CurrentSongChanged(object? sender, Song? song)
         {
-            if (MediaPlaybackList.CurrentItemIndex < PlayerPlaylist.Instance.Songs.Count)
-            {
-                Song = PlayerPlaylist.Instance.Songs[(int)MediaPlaybackList.CurrentItemIndex];
-            }
-            else
-            {
-                Song = null;
-            }
+            Song = song;
             OnPropertyChanged(nameof(Song));
         }
 

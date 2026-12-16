@@ -15,6 +15,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinSonic.Model.Tests", "Tes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinSonic.UITests", "Tests\WinSonic.UITests\WinSonic.UITests.csproj", "{0DBBEBEB-CE7E-430A-B57F-823240D48056}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ViewModels", "ViewModels", "{907755AC-800C-F4CE-7403-F71722970973}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinSonic.ViewModels", "ViewModels\WinSonic.ViewModels.csproj", "{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Model", "Model", "{62B8A37E-7066-D91A-6443-87D4E6CE63FE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|ARM64 = Debug|ARM64
@@ -113,12 +119,29 @@ Global
 		{0DBBEBEB-CE7E-430A-B57F-823240D48056}.Release|x86.Build.0 = Release|Any CPU
 		{0DBBEBEB-CE7E-430A-B57F-823240D48056}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0DBBEBEB-CE7E-430A-B57F-823240D48056}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Debug|ARM64.ActiveCfg = Debug|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Debug|ARM64.Build.0 = Debug|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Debug|x64.Build.0 = Debug|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Debug|x86.Build.0 = Debug|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Release|ARM64.ActiveCfg = Release|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Release|ARM64.Build.0 = Release|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Release|x64.ActiveCfg = Release|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Release|x64.Build.0 = Release|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Release|x86.ActiveCfg = Release|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Release|x86.Build.0 = Release|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{CDD101F8-D951-4037-9667-DE072B1251B0} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{8EE7BA7E-59A8-4AF0-9413-1B7AFC3D0466} = {907755AC-800C-F4CE-7403-F71722970973}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {BCA8D5BA-712E-41F1-9D64-22D923D965E3}

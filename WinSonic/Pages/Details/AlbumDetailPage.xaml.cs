@@ -4,13 +4,14 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Linq;
 using System.ComponentModel;
 using WinSonic.Controls;
 using WinSonic.Model.Api;
 using WinSonic.Pages.Control;
 using WinSonic.Pages.Details;
 using WinSonic.ViewModel;
+using WinSonic.ViewModels;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -26,19 +27,23 @@ namespace WinSonic.Pages
         private void OnPropertyChanged(string propertyName) =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         public InfoWithPicture? DetailedObject { get; set; }
-        public ObservableCollection<Song> Songs { get; set; } = [];
-        private readonly App app = (App)Application.Current;
+        public SongListViewModel ViewModel { get; } = new(App.Current.Player)
+        {
+            PlayBehavior = App.Current.RoamingSettings.BehaviorSettings.AlbumDoubleClickBehavior,
+        };
         private bool shouldAnimate = false;
 
         public AlbumDetailPage()
         {
             InitializeComponent();
             SongGridTable.Columns = [
-                ("Track", new GridLength(80, GridUnitType.Pixel)),
-                ("Title", new GridLength(4, GridUnitType.Star)),
-                ("Artist", new GridLength(3, GridUnitType.Star)),
-                ("Time", new GridLength(80, GridUnitType.Pixel))
+                SongColumns.Track(),
+                SongColumns.Title(4),
+                SongColumns.Artist(3),
+                SongColumns.Time(),
             ];
+            SongGridTable.Highlight = item => ((Song)item).IsFavourite;
+            ViewModel.SongChanged += (_, song) => SongGridTable.Refresh(song);
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -106,37 +111,21 @@ namespace WinSonic.Pages
                 var album = await SubsonicApiHelper.GetAlbum(DetailedObject.ApiObject.Server, DetailedObject.ApiObject.Id);
                 if (album != null)
                 {
-                    foreach (var song in album.Song)
-                    {
-                        var s = new Song(song, DetailedObject.ApiObject.Server);
-                        Songs.Add(s);
-                        CommandBar.Songs.Add(s);
-                    }
+                    var songs = album.Song.Select(song => new Song(song, DetailedObject.ApiObject.Server)).ToList();
+                    CommandBar.Songs.AddRange(songs);
+                    ViewModel.Load(songs);
                 }
-                foreach (var song in Songs)
-                {
-                    TimeSpan duration = TimeSpan.FromSeconds(song.Duration);
-                    Dictionary<string, string?> dic = new()
-                    {
-                        ["Track"] = string.Format("{0:D1}.{1:D2}", song.DiskNumber, song.Track),
-                        ["Title"] = song.Title,
-                        ["Artist"] = song.Artist,
-                        ["Time"] = string.Format("{0:D1}:{1:D2}", duration.Minutes, duration.Seconds),
-                    };
-                    SongGridTable.AddRow(dic, song.IsFavourite);
-                }
-                SongGridTable.ShowContent();
             }
         }
 
         private void SongGridTable_RowDoubleTapped(object sender, RowEvent e)
         {
-            SongCommandBarFlyout.PlayNow(new CommandBarFlyout(), Songs[e.Index], [.. Songs], app.RoamingSettings.BehaviorSettings.AlbumDoubleClickBehavior);
+            ViewModel.PlayCommand.Execute((Song)e.Item);
         }
 
         private CommandBarFlyout SongGridTable_RowRightTapped(object sender, RowEvent e)
         {
-            return SongCommandBarFlyout.Create([.. Songs], Songs[e.Index], SongGridTable, this, app.RoamingSettings.BehaviorSettings.AlbumDoubleClickBehavior);
+            return SongCommandBarFlyout.Create(ViewModel, (Song)e.Item, this);
         }
     }
 }

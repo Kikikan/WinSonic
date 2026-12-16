@@ -2,6 +2,8 @@ using FakeSubsonic;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
+using FlaUI.Core.Input;
+using FlaUI.Core.WindowsAPI;
 using FlaUI.Core.Tools;
 using FlaUI.UIA3;
 
@@ -53,17 +55,92 @@ public sealed class WinSonicApp : IDisposable
         item.Click();
     }
 
-    /// <summary>A visible row of a song table, found by its accessible name ("Title, Artist, Album, Time").</summary>
+    /// <summary>
+    /// A visible row of a song table, found by its accessible name: "Title, Artist, Album, Time" in song tables,
+    /// "Position, Title, Artist, Album" in the queue.
+    /// </summary>
     public AutomationElement Row(string title)
     {
         var row = Retry.WhileNull(() => MainWindow
             .FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
-            .FirstOrDefault(e => e.Name.StartsWith(title + ",", StringComparison.Ordinal)),
+            .FirstOrDefault(e => e.Name.Contains(title + ",", StringComparison.Ordinal)),
             TimeSpan.FromSeconds(15)).Result;
         Assert.True(row != null, $"No row for '{title}' appeared. Requests to the test server: " +
             $"{string.Join(", ", Server.Requests.Select(r => r.Endpoint))}. Named elements: {DescribeNamedElements()}");
+        // Rows just past the visible area exist too (the list prepares a few ahead) but can't be clicked.
+        if (row.Patterns.ScrollItem.TryGetPattern(out var scrollItem))
+        {
+            scrollItem.ScrollIntoView();
+        }
+        WaitUntilSettled(row);
         return row;
     }
+
+    /// <summary>
+    /// Waits until an element stops moving. Input that arrives while a page is still animating in is dropped,
+    /// so clicking a row the moment it appears can do nothing.
+    /// </summary>
+    private static void WaitUntilSettled(AutomationElement element)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        var last = element.BoundingRectangle;
+        int stable = 0;
+        while (stable < 3 && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(100);
+            var now = element.BoundingRectangle;
+            stable = now == last ? stable + 1 : 0;
+            last = now;
+        }
+    }
+
+    /// <summary>Right-clicks a row and picks a command from its menu, e.g. "Add to Queue".</summary>
+    public void RowCommand(string title, string command)
+    {
+        Row(title).RightClick();
+        var button = Retry.WhileNull(() => FindInAnyWindow(command), TimeSpan.FromSeconds(5)).Result;
+        if (button == null)
+        {
+            string seen = string.Join("; ", App.GetAllTopLevelWindows(Automation)
+                .SelectMany(w => w.FindAllDescendants())
+                .Where(e => !string.IsNullOrEmpty(e.Properties.Name.ValueOrDefault))
+                .Select(e => $"{e.ControlType} '{e.Name}'")
+                .Where(d => !d.StartsWith("Text") && !d.StartsWith("Pane"))
+                .Take(60));
+            Keyboard.Press(VirtualKeyShort.ESCAPE); // Don't leave the menu open over the next test.
+            Assert.Fail($"The menu of '{title}' has no '{command}'. Seen: {seen}");
+        }
+        button.Click();
+    }
+
+    /// <summary>Opens the player page, whose queue tab is shown first.</summary>
+    public void OpenQueue()
+    {
+        MainWindow.SetForeground();
+        var button = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("SongInfoButton")),
+            TimeSpan.FromSeconds(5)).Result;
+        Assert.True(button != null, "The current song button is missing.");
+        button.Click();
+        // Wait for the queue's rows, so the songs page's rows aren't mistaken for them during the transition.
+        Assert.True(Retry.WhileEmpty(QueueTitles, TimeSpan.FromSeconds(10)).Result.Count > 0, "The queue did not appear.");
+    }
+
+    /// <summary>The titles in the queue, in order (queue rows are named "Position, Title, Artist, Album").</summary>
+    public List<string> QueueTitles() => MainWindow
+        .FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
+        .Select(e => e.Name.Split(", "))
+        .Where(parts => parts.Length > 1 && int.TryParse(parts[0], out _))
+        .Select(parts => parts[1])
+        .ToList();
+
+    /// <summary>
+    /// Waits until the app reports a song as now playing. The player sends this when the current song changes,
+    /// unlike stream requests, which also happen when the next song is prefetched.
+    /// </summary>
+    public Task<bool> WaitUntilPlaying(string songId) => Server
+        .WaitForRequest(r => r.Endpoint == "scrobble" && r.Query["id"] == songId && r.Query["submission"] == "false",
+            TimeSpan.FromSeconds(15))
+        .ContinueWith(t => t.Result != null);
 
     /// <summary>What UI Automation sees in the main window, for failure messages.</summary>
     private string DescribeNamedElements() => string.Join("; ", MainWindow.FindAllDescendants()

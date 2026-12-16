@@ -6,9 +6,9 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using WinSonic.Controls;
 using WinSonic.Model.Api;
-using WinSonic.Model.Player;
 using WinSonic.Pages.Control;
 using WinSonic.ViewModel;
+using WinSonic.ViewModels;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -25,19 +25,29 @@ namespace WinSonic.Pages.Details
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         public InfoWithPicture? DetailedObject { get; set; }
         public DetailedPlaylistAdapter Playlist { get; private set; }
-        private readonly App app = (App)Application.Current;
+        private readonly App app = App.Current;
+        public SongListViewModel ViewModel { get; } = new(App.Current.Player)
+        {
+            PlayBehavior = App.Current.RoamingSettings.BehaviorSettings.PlaylistDoubleClickBehavior,
+        };
+        /// <summary>Each song's position in the playlist, by reference: a playlist can hold the same song twice.</summary>
+        private Dictionary<Song, int> positions = new(ReferenceEqualityComparer.Instance);
         private bool IsOwner;
 
         public PlaylistDetailPage()
         {
             InitializeComponent();
             SongGridTable.Columns = [
-                ("Track", new GridLength(80, GridUnitType.Pixel)),
-                ("Title", new GridLength(4, GridUnitType.Star)),
-                ("Artist", new GridLength(3, GridUnitType.Star)),
-                ("Album", new GridLength(3, GridUnitType.Star)),
-                ("Time", new GridLength(80, GridUnitType.Pixel))
+                GridTableColumn.For<Song>("#", new GridLength(80, GridUnitType.Pixel),
+                    s => positions.TryGetValue(s, out int position) ? position.ToString() : null,
+                    s => positions.GetValueOrDefault(s)),
+                SongColumns.Title(4),
+                SongColumns.Artist(3),
+                SongColumns.Album(3),
+                SongColumns.Time(),
             ];
+            SongGridTable.Highlight = item => ((Song)item).IsFavourite;
+            ViewModel.SongChanged += (_, song) => SongGridTable.Refresh(song);
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -61,55 +71,43 @@ namespace WinSonic.Pages.Details
                 OnPropertyChanged(nameof(Playlist));
                 IsOwner = string.Equals(Playlist.Playlist.Owner, Playlist.Playlist.Server.Username, StringComparison.OrdinalIgnoreCase);
                 OnPropertyChanged(nameof(IsOwner));
-                int i = 1;
-                foreach (var song in Playlist.Songs)
-                {
-                    TimeSpan duration = TimeSpan.FromSeconds(song.Duration);
-                    Dictionary<string, string?> dic = new()
-                    {
-                        ["Track"] = string.Format("{0:D" + Playlist.Songs.Count.ToString().Length + "}", i),
-                        ["Title"] = song.Title,
-                        ["Artist"] = song.Artist,
-                        ["Album"] = song.Album,
-                        ["Time"] = string.Format("{0:D1}:{1:D2}", duration.Minutes, duration.Seconds),
-                    };
-                    SongGridTable.AddRow(dic, song.IsFavourite);
-                    i++;
-                }
-                SongGridTable.ShowContent();
+                ShowSongs();
             }
+        }
+
+        private void ShowSongs()
+        {
+            positions = new(ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < Playlist.Songs.Count; i++)
+            {
+                positions.TryAdd(Playlist.Songs[i], i + 1);
+            }
+            ViewModel.Load(Playlist.Songs);
         }
 
         private void PlayButton_Click(object sender, RoutedEventArgs e)
         {
-            PlayerPlaylist.Instance.ClearSongs();
-            AddToQueueButton_Click(sender, e);
+            App.Current.Player.PlayNow(Playlist.Songs);
         }
 
         private void AddToQueueButton_Click(object sender, RoutedEventArgs e)
         {
-            foreach (var song in Playlist.Songs)
-            {
-                PlayerPlaylist.Instance.AddSong(song);
-            }
+            App.Current.Player.Enqueue(Playlist.Songs);
         }
 
         private void PlayNextButton_Click(object sender, RoutedEventArgs e)
         {
-            for (int i = Playlist.Songs.Count - 1; i >= 0; i--)
-            {
-                PlayerPlaylist.Instance.AddNextSong(Playlist.Songs[i]);
-            }
+            App.Current.Player.PlayNext(Playlist.Songs);
         }
 
         private void SongGridTable_RowDoubleTapped(object sender, RowEvent e)
         {
-            SongCommandBarFlyout.PlayNow(new CommandBarFlyout(), Playlist.Songs[e.Index], [.. Playlist.Songs], app.RoamingSettings.BehaviorSettings.PlaylistDoubleClickBehavior);
+            ViewModel.PlayCommand.Execute((Song)e.Item);
         }
 
         private CommandBarFlyout SongGridTable_RowRightTapped(object sender, RowEvent e)
         {
-            return SongCommandBarFlyout.Create(Playlist.Playlist.Songs, Playlist.Songs[e.Index], SongGridTable, this, app.RoamingSettings.BehaviorSettings.PlaylistDoubleClickBehavior);
+            return SongCommandBarFlyout.Create(ViewModel, (Song)e.Item, this);
         }
 
         private async void EditButton_Click(object sender, RoutedEventArgs e)
@@ -136,6 +134,7 @@ namespace WinSonic.Pages.Details
                 {
                     Playlist.UndoChanges();
                 }
+                ShowSongs();
             }
         }
 

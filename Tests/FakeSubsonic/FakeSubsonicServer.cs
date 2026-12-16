@@ -122,7 +122,7 @@ public sealed class FakeSubsonicServer : IDisposable
         switch (endpoint)
         {
             case "stream":
-                WriteBytes(context, "audio/wav", SilentWav());
+                WriteBytes(context, "audio/wav", SilentWav.Value);
                 return;
             case "getCoverArt":
                 context.Response.StatusCode = 404;
@@ -173,17 +173,21 @@ public sealed class FakeSubsonicServer : IDisposable
         context.Response.OutputStream.Write(bytes);
     }
 
-    /// <summary>One second of silence, so a player can actually open the stream.</summary>
-    private static byte[] SilentWav()
+    /// <summary>
+    /// Two minutes of silence (8 kHz, 8-bit mono, about 1 MB): real audio a player can open, long enough
+    /// that songs don't end and advance on their own during a test.
+    /// </summary>
+    private static readonly Lazy<byte[]> SilentWav = new(() =>
     {
-        const int sampleRate = 8000, seconds = 1, dataLength = sampleRate * seconds * 2;
+        const int sampleRate = 8000, seconds = 120, dataLength = sampleRate * seconds;
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
         w.Write("RIFF"u8); w.Write(36 + dataLength); w.Write("WAVE"u8);
-        w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(sampleRate); w.Write(sampleRate * 2); w.Write((short)2); w.Write((short)16);
-        w.Write("data"u8); w.Write(dataLength); w.Write(new byte[dataLength]);
+        w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(sampleRate); w.Write(sampleRate); w.Write((short)1); w.Write((short)8);
+        w.Write("data"u8); w.Write(dataLength);
+        w.Write(Enumerable.Repeat((byte)128, dataLength).ToArray()); // 128 is silence for 8-bit audio
         return ms.ToArray();
-    }
+    });
 
     private static int FreePort()
     {

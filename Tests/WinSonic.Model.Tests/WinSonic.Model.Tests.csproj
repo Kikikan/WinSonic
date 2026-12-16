@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Model\WinSonic.Model.csproj" />
     <ProjectReference Include="..\FakeSubsonic\FakeSubsonic.csproj" />
+    <ProjectReference Include="..\..\ViewModels\WinSonic.ViewModels.csproj" />
   </ItemGroup>
 
   <ItemGroup>

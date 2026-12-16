@@ -1,12 +1,13 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using WinSonic.Controls;
 using WinSonic.Model.Api;
 using WinSonic.Persistence;
+using WinSonic.ViewModels;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -14,14 +15,12 @@ using WinSonic.Persistence;
 namespace WinSonic.Pages;
 
 /// <summary>
-/// An empty page that can be used on its own or navigated to within a Frame.
+/// Every song on the active servers.
 /// </summary>
 public sealed partial class SongsPage : Page
 {
-    private bool IsFiltered() => FavouritesFilterCheckBox.IsChecked;
-    private readonly RoamingSettings roamingSettings = ((App)Application.Current).RoamingSettings;
-    private readonly List<Song> songList = [];
-    private readonly List<Song> shownSongs = [];
+    private readonly RoamingSettings roamingSettings = App.Current.RoamingSettings;
+    public SongListViewModel ViewModel { get; } = new(App.Current.Player);
     private bool initialized = false;
     private string? id = null;
 
@@ -30,25 +29,20 @@ public sealed partial class SongsPage : Page
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Enabled;
         GridTable.Columns = [
-            ("Title", new GridLength(4, GridUnitType.Star)),
-            ("Artist", new GridLength(2, GridUnitType.Star)),
-            ("Album", new GridLength(3, GridUnitType.Star)),
-            ("Time", new GridLength(80, GridUnitType.Pixel))
-            ];
+            SongColumns.Title(4),
+            SongColumns.Artist(2),
+            SongColumns.Album(3),
+            SongColumns.Time(),
+        ];
+        GridTable.Highlight = item => ((Song)item).IsFavourite;
+        ViewModel.SongChanged += (_, song) => GridTable.Refresh(song);
         roamingSettings.ServerSettings.ServerChanged += ServerSettings_ServerChanged;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        if (e.Parameter is string id)
-        {
-            this.id = id;
-        }
-        else
-        {
-            this.id = null;
-        }
+        id = e.Parameter as string;
     }
 
     private async void ServerSettings_ServerChanged(Model.Server server, Model.Settings.ServerSettingGroup.ServerOperation operation)
@@ -59,7 +53,7 @@ public sealed partial class SongsPage : Page
 
     private CommandBarFlyout GridTable_RowRightTapped(object sender, Control.RowEvent e)
     {
-        return SongCommandBarFlyout.Create(shownSongs, shownSongs[e.Index], GridTable, this, Model.Settings.BehaviorSettingGroup.GridTableDoubleClickBehavior.LoadCurrent);
+        return SongCommandBarFlyout.Create(ViewModel, (Song)e.Item, this);
     }
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
@@ -73,18 +67,13 @@ public sealed partial class SongsPage : Page
         RefreshButton.IsEnabled = true;
         if (id != null)
         {
-            await SelectSong(id);
+            SelectSong(id);
         }
     }
 
     private void GridTable_RowDoubleTapped(object sender, Control.RowEvent e)
     {
-        SongCommandBarFlyout.PlayNow(new CommandBarFlyout(), shownSongs[e.Index], shownSongs, Model.Settings.BehaviorSettingGroup.GridTableDoubleClickBehavior.LoadCurrent);
-    }
-
-    private void ClearFilters()
-    {
-        FavouritesFilterCheckBox.IsChecked = false;
+        ViewModel.PlayCommand.Execute((Song)e.Item);
     }
 
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -95,57 +84,25 @@ public sealed partial class SongsPage : Page
     private async Task RefreshSongs()
     {
         RefreshButton.IsEnabled = false;
-        songList.Clear();
+        List<Song> songs = [];
         foreach (var server in roamingSettings.ServerSettings.ActiveServers)
         {
-            songList.AddRange(await SubsonicApiHelper.GetAllSongs(server));
+            songs.AddRange(await SubsonicApiHelper.GetAllSongs(server));
         }
-        Refresh();
+        ViewModel.Load(songs);
         RefreshButton.IsEnabled = true;
     }
 
-    private void Refresh()
+    /// <summary>Selects a song (e.g. a search result), showing all songs if the filter hides it.</summary>
+    public void SelectSong(string id)
     {
-        shownSongs.Clear();
-        GridTable.Clear();
-        foreach (var song in songList)
-        {
-            if (!FavouritesFilterCheckBox.IsChecked || song.IsFavourite)
-            {
-                TimeSpan duration = TimeSpan.FromSeconds(song.Duration);
-                Dictionary<string, string?> dic = new()
-                {
-                    ["Title"] = song.Title,
-                    ["Artist"] = song.Artist,
-                    ["Album"] = song.Album,
-                    ["Time"] = string.Format("{0:D1}:{1:D2}", duration.Minutes, duration.Seconds),
-                };
-                GridTable.AddRow(dic, song.IsFavourite);
-                shownSongs.Add(song);
-            }
-        }
-        GridTable.ShowContent();
-    }
-
-    public async Task SelectSong(string id)
-    {
-        if (IsFiltered())
-        {
-            ClearFilters();
-            await RefreshSongs();
-        }
-        for (int index = 0; index < shownSongs.Count; index++)
-        {
-            if (shownSongs[index].Id == id)
-            {
-                GridTable.SelectedIndex = index;
-                break;
-            }
-        }
+        ViewModel.FavouritesOnly = false;
+        FavouritesFilterCheckBox.IsChecked = false;
+        GridTable.SelectedItem = ViewModel.Songs.FirstOrDefault(song => song.Id == id);
     }
 
     private void FavouritesFilterCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        Refresh();
+        ViewModel.FavouritesOnly = FavouritesFilterCheckBox.IsChecked;
     }
 }

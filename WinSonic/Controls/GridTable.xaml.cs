@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Windows.UI;
@@ -15,40 +16,66 @@ using Windows.UI;
 namespace WinSonic.Pages.Control
 {
     /// <summary>
-    /// A sortable table backed by a virtualizing <see cref="ListView"/>.
-    /// Row indices in the public API and in events are always the order rows were added in,
-    /// regardless of the current sort order.
+    /// A column of a <see cref="GridTable"/>: its header, width, the text it shows for an item,
+    /// and optionally what it sorts by (the text, if not given).
+    /// </summary>
+    public sealed record GridTableColumn(string Header, GridLength Width, Func<object, string?> Text, Func<object, object?>? SortKey = null)
+    {
+        /// <summary>A column for items of type <typeparamref name="T"/>.</summary>
+        public static GridTableColumn For<T>(string header, GridLength width, Func<T, string?> text, Func<T, object?>? sortKey = null) =>
+            new(header, width, item => text((T)item), sortKey == null ? null : item => sortKey((T)item));
+    }
+
+    /// <summary>
+    /// A sortable table of items, backed by a virtualizing <see cref="ListView"/>. Give it columns and
+    /// <see cref="ItemsSource"/>; its events report the item a row shows.
     /// </summary>
     public sealed partial class GridTable : UserControl
     {
-        public List<(string, GridLength)> Columns { get; set; } = [];
-        public bool CanReorder { get; set; } = true;
-        public Dictionary<bool, IGridTableRowBrush> Colors { get; } = new()
-        {
-            { false, new NormalBrush() },
-            { true, new AccentBrush() }
-        };
+        public static readonly DependencyProperty ItemsSourceProperty = DependencyProperty.Register(
+            nameof(ItemsSource), typeof(IEnumerable), typeof(GridTable),
+            new PropertyMetadata(null, (d, _) => ((GridTable)d).ShowItems()));
 
-        public int SelectedIndex
+        /// <summary>The items to show. Setting it again (e.g. a new list from a view model) redraws the table.</summary>
+        public IEnumerable? ItemsSource
         {
-            get => RowList.SelectedItem is GridTableRow row ? row.Index : _pendingSelectedIndex;
+            get => (IEnumerable?)GetValue(ItemsSourceProperty);
+            set => SetValue(ItemsSourceProperty, value);
+        }
+
+        private IReadOnlyList<GridTableColumn> _columns = [];
+        public IReadOnlyList<GridTableColumn> Columns
+        {
+            get => _columns;
+            set { _columns = value; _columnsVersion++; ShowItems(); }
+        }
+
+        /// <summary>Whether clicking a header sorts by that column.</summary>
+        public bool CanReorder { get; set; } = true;
+
+        /// <summary>Which items get the accent background, e.g. favourites or the playing song.</summary>
+        public Func<object, bool>? Highlight { get; set; }
+
+        public object? SelectedItem
+        {
+            get => RowList.SelectedItem ?? _pendingSelection;
             set => Select(value);
         }
 
         public delegate void RowEventHandler(object sender, RowEvent e);
-        public delegate CommandBarFlyout RowRightTapEventHandler(object sender, RowEvent e);
+        public delegate CommandBarFlyout? RowRightTapEventHandler(object sender, RowEvent e);
 
         public event RowEventHandler? SelectionChanged;
         public event RowEventHandler? RowTapped;
         public event RowEventHandler? RowDoubleTapped;
         public event RowRightTapEventHandler? RowRightTapped;
 
-        private readonly List<GridTableRow> _rows = [];
-        private readonly List<StackPanel> _headers = [];
+        private static readonly IGridTableRowBrush NormalRow = new NormalBrush();
+        private static readonly IGridTableRowBrush HighlightedRow = new AccentBrush();
         private int _orderByColumn = 0;
         private bool _ascending = true;
         private int _columnsVersion = 0;
-        private int _pendingSelectedIndex = -1;
+        private object? _pendingSelection;
 
         public GridTable()
         {
@@ -60,111 +87,72 @@ namespace WinSonic.Pages.Control
             RowList.AddHandler(RightTappedEvent, new RightTappedEventHandler(RowList_RightTapped), true);
         }
 
-        public Dictionary<string, string?> GetRow(int index)
+        /// <summary>Redraws one item's row, after the item changed (e.g. it was favourited).</summary>
+        public void Refresh(object item)
         {
-            return _rows[index].Content;
-        }
-
-        public void AddRow(Dictionary<string, string?> content, bool highlighted = false)
-        {
-            _rows.Add(new GridTableRow(_rows.Count, content, highlighted));
-        }
-
-        public void RemoveRow(int index)
-        {
-            _rows.RemoveAt(index);
-            for (int i = index; i < _rows.Count; i++)
+            if (RowList.ContainerFromItem(item) is ListViewItem container)
             {
-                _rows[i].Index = i;
+                Draw(container, item);
             }
         }
 
-        public void Clear()
+        /// <summary>Re-evaluates <see cref="Highlight"/> for the rows on screen.</summary>
+        public void RefreshHighlights()
         {
-            _rows.Clear();
-            _pendingSelectedIndex = -1;
-        }
-
-        public bool IsHighlighted(int index)
-        {
-            return index >= 0 && index < _rows.Count && _rows[index].Highlighted;
-        }
-
-        /// <summary>Highlights a row (accent background), e.g. a favourite or the playing song.</summary>
-        public void SetHighlighted(int index, bool highlighted)
-        {
-            if (index < 0 || index >= _rows.Count)
+            foreach (var item in RowList.Items)
             {
-                return;
-            }
-            var row = _rows[index];
-            row.Highlighted = highlighted;
-            if (RowList.ContainerFromItem(row) is ListViewItem container)
-            {
-                container.Background = Colors[highlighted].Fill;
-            }
-        }
-
-        public void ClearHighlights()
-        {
-            for (int i = 0; i < _rows.Count; i++)
-            {
-                if (_rows[i].Highlighted)
+                if (RowList.ContainerFromItem(item) is ListViewItem container)
                 {
-                    SetHighlighted(i, false);
+                    container.Background = (Highlight?.Invoke(item) == true ? HighlightedRow : NormalRow).Fill;
                 }
             }
         }
 
-        /// <summary>Applies added/removed rows, column and sort changes to the UI.</summary>
-        public void ShowContent()
+        private void ShowItems()
         {
-            int selected = SelectedIndex;
+            var selected = SelectedItem;
             BuildHeaders();
-            _columnsVersion++;
-
-            IEnumerable<GridTableRow> ordered = _rows;
+            var items = ItemsSource?.Cast<object>() ?? [];
             if (CanReorder && _orderByColumn < Columns.Count)
             {
-                string key = Columns[_orderByColumn].Item1;
-                Func<GridTableRow, string> keySelector = r => r.Content.GetValueOrDefault(key) ?? "";
-                ordered = _ascending
-                    ? _rows.OrderBy(keySelector, StringComparer.CurrentCultureIgnoreCase)
-                    : _rows.OrderByDescending(keySelector, StringComparer.CurrentCultureIgnoreCase);
+                var column = Columns[_orderByColumn];
+                var key = column.SortKey ?? column.Text;
+                items = _ascending
+                    ? items.OrderBy(key, SortComparer.Instance)
+                    : items.OrderByDescending(key, SortComparer.Instance);
             }
-            RowList.ItemsSource = ordered.ToList();
+            RowList.ItemsSource = items.ToList();
             Select(selected);
         }
 
-        private void Select(int index)
+        private void Select(object? item)
         {
-            if (index < 0 || index >= _rows.Count)
+            if (item == null)
             {
-                _pendingSelectedIndex = -1;
+                _pendingSelection = null;
                 RowList.SelectedItem = null;
                 return;
             }
-            if (RowList.ItemsSource is not List<GridTableRow> items || !items.Contains(_rows[index]))
+            if (RowList.ItemsSource is not List<object> shown || !shown.Contains(item))
             {
-                // Not shown yet: applied by the next ShowContent.
-                _pendingSelectedIndex = index;
+                // Not shown yet: selected once ItemsSource contains it.
+                _pendingSelection = item;
                 return;
             }
-            _pendingSelectedIndex = -1;
-            RowList.SelectedItem = _rows[index];
-            RowList.ScrollIntoView(_rows[index]);
+            _pendingSelection = null;
+            RowList.SelectedItem = item;
+            RowList.ScrollIntoView(item);
         }
 
         private void BuildHeaders()
         {
-            _headers.Clear();
             HeaderGrid.Children.Clear();
             HeaderGrid.ColumnDefinitions.Clear();
             for (int i = 0; i < Columns.Count; i++)
             {
-                HeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = Columns[i].Item2 });
+                HeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = Columns[i].Width });
                 var header = new StackPanel { Orientation = Orientation.Horizontal, Tag = i, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-                header.Children.Add(new TextBlock { Text = Columns[i].Item1, Padding = new Thickness(10) });
+                header.Children.Add(new TextBlock { Text = Columns[i].Header, Padding = new Thickness(10) });
                 header.PointerEntered += OnHeaderHover;
                 header.PointerExited += OnHeaderHoverExit;
                 header.Tapped += OnHeaderTap;
@@ -174,7 +162,6 @@ namespace WinSonic.Pages.Control
                 }
                 Grid.SetColumn(header, i);
                 HeaderGrid.Children.Add(header);
-                _headers.Add(header);
             }
         }
 
@@ -205,17 +192,20 @@ namespace WinSonic.Pages.Control
                 int column = (int)header.Tag;
                 _ascending = column != _orderByColumn || !_ascending;
                 _orderByColumn = column;
-                ShowContent();
+                ShowItems();
             }
         }
 
         private void RowList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
-            if (args.InRecycleQueue || args.Item is not GridTableRow row || args.ItemContainer is not ListViewItem container)
+            if (!args.InRecycleQueue && args.ItemContainer is ListViewItem container)
             {
-                return;
+                Draw(container, args.Item);
             }
+        }
 
+        private void Draw(ListViewItem container, object item)
+        {
             if (container.ContentTemplateRoot is Grid grid)
             {
                 if (grid.Tag is not int version || version != _columnsVersion)
@@ -224,7 +214,7 @@ namespace WinSonic.Pages.Control
                     grid.ColumnDefinitions.Clear();
                     for (int j = 0; j < Columns.Count; j++)
                     {
-                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = Columns[j].Item2 });
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = Columns[j].Width });
                         var text = new TextBlock
                         {
                             Padding = new Thickness(10, 8, 10, 8),
@@ -238,50 +228,50 @@ namespace WinSonic.Pages.Control
                 }
                 for (int j = 0; j < Columns.Count; j++)
                 {
-                    ((TextBlock)grid.Children[j]).Text = row.Content.GetValueOrDefault(Columns[j].Item1);
+                    ((TextBlock)grid.Children[j]).Text = Columns[j].Text(item);
                 }
             }
 
-            container.Background = Colors[row.Highlighted].Fill;
+            container.Background = (Highlight?.Invoke(item) == true ? HighlightedRow : NormalRow).Fill;
             // What screen readers announce for the row (and how UI tests find it), e.g. "Song title, Artist, Album, 3:05".
             AutomationProperties.SetName(container, string.Join(", ", Columns
-                .Select(c => row.Content.GetValueOrDefault(c.Item1))
+                .Select(c => c.Text(item))
                 .Where(text => !string.IsNullOrEmpty(text))));
         }
 
-        /// <summary>The row under the element that raised an input event: walks up to its ListViewItem.</summary>
-        private GridTableRow? RowFromSource(object source)
+        /// <summary>The item of the row under the element that raised an input event.</summary>
+        private object? ItemFromSource(object source)
         {
             var element = source as DependencyObject;
             while (element != null && element is not ListViewItem)
             {
                 element = VisualTreeHelper.GetParent(element);
             }
-            return element is ListViewItem container ? RowList.ItemFromContainer(container) as GridTableRow : null;
+            return element is ListViewItem container ? RowList.ItemFromContainer(container) : null;
         }
 
         private void RowList_Tapped(object sender, TappedRoutedEventArgs e)
         {
-            if (RowFromSource(e.OriginalSource) is GridTableRow row)
+            if (ItemFromSource(e.OriginalSource) is object item)
             {
-                RowTapped?.Invoke(this, new RowEvent(row.Index));
+                RowTapped?.Invoke(this, new RowEvent(item));
             }
         }
 
         private void RowList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
-            if (RowFromSource(e.OriginalSource) is GridTableRow row)
+            if (ItemFromSource(e.OriginalSource) is object item)
             {
-                RowDoubleTapped?.Invoke(this, new RowEvent(row.Index));
+                RowDoubleTapped?.Invoke(this, new RowEvent(item));
             }
         }
 
         private void RowList_RightTapped(object sender, RightTappedRoutedEventArgs e)
         {
-            if (RowFromSource(e.OriginalSource) is GridTableRow row && RowList.ContainerFromItem(row) is ListViewItem container)
+            if (ItemFromSource(e.OriginalSource) is object item && RowList.ContainerFromItem(item) is ListViewItem container)
             {
-                RowList.SelectedItem = row;
-                var flyout = RowRightTapped?.Invoke(this, new RowEvent(row.Index));
+                RowList.SelectedItem = item;
+                var flyout = RowRightTapped?.Invoke(this, new RowEvent(item));
                 flyout?.ShowAt(container, new FlyoutShowOptions
                 {
                     ShowMode = FlyoutShowMode.TransientWithDismissOnPointerMoveAway,
@@ -293,32 +283,42 @@ namespace WinSonic.Pages.Control
 
         private void RowList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (RowList.SelectedItem is GridTableRow row)
+            if (RowList.SelectedItem is object item)
             {
-                SelectionChanged?.Invoke(this, new RowEvent(row.Index));
+                SelectionChanged?.Invoke(this, new RowEvent(item));
             }
         }
 
         private void RowList_KeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (!e.Handled && e.Key == Windows.System.VirtualKey.Enter && RowList.SelectedItem is GridTableRow row)
+            if (!e.Handled && e.Key == Windows.System.VirtualKey.Enter && RowList.SelectedItem is object item)
             {
-                RowDoubleTapped?.Invoke(this, new RowEvent(row.Index));
+                RowDoubleTapped?.Invoke(this, new RowEvent(item));
                 e.Handled = true;
             }
         }
 
-        private sealed class GridTableRow(int index, Dictionary<string, string?> content, bool highlighted)
+        /// <summary>Text sorts case-insensitively in the user's language; numbers and durations by value.</summary>
+        private sealed class SortComparer : IComparer<object?>
         {
-            public int Index { get; set; } = index;
-            public Dictionary<string, string?> Content { get; } = content;
-            public bool Highlighted { get; set; } = highlighted;
+            public static readonly SortComparer Instance = new();
+
+            public int Compare(object? x, object? y) => (x, y) switch
+            {
+                (null, null) => 0,
+                (null, _) => -1,
+                (_, null) => 1,
+                (string a, string b) => string.Compare(a, b, StringComparison.CurrentCultureIgnoreCase),
+                (IComparable a, _) when a.GetType() == y.GetType() => a.CompareTo(y),
+                _ => string.Compare(x.ToString(), y.ToString(), StringComparison.CurrentCultureIgnoreCase),
+            };
         }
     }
 
-    public sealed class RowEvent(int index)
+    /// <summary>A row event: the item the row shows.</summary>
+    public sealed class RowEvent(object item)
     {
-        public int Index { get; private set; } = index;
+        public object Item { get; } = item;
     }
 
     public interface IGridTableRowBrush

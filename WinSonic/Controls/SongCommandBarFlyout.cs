@@ -1,22 +1,15 @@
 ﻿using Microsoft.UI.Xaml.Controls;
 using System;
-using System.Collections.Generic;
 using WinSonic.Model.Api;
-using WinSonic.Model.Player;
-using WinSonic.Model.Settings;
-using WinSonic.Pages.Control;
 using WinSonic.Pages.Dialog;
+using WinSonic.ViewModels;
 
 namespace WinSonic.Controls
 {
     public class SongCommandBarFlyout
     {
-        public static CommandBarFlyout Create(
-            List<Song> songs,
-            Song song,
-            GridTable gridTable,
-            Page page,
-            BehaviorSettingGroup.GridTableDoubleClickBehavior behavior)
+        /// <summary>The right-click menu of a song in <paramref name="list"/>.</summary>
+        public static CommandBarFlyout Create(SongListViewModel list, Song song, Page page)
         {
             var flyout = new CommandBarFlyout { AlwaysExpanded = true };
 
@@ -25,21 +18,21 @@ namespace WinSonic.Controls
                 Label = "Play Now",
                 Icon = new FontIcon { Glyph = "\uE768" }
             };
-            playNowButton.Click += (sender, e) => PlayNow(flyout, song, songs, behavior);
+            playNowButton.Click += (sender, e) => { list.PlayCommand.Execute(song); flyout.Hide(); };
 
             var playNextButton = new AppBarButton
             {
                 Label = "Play Next",
                 Icon = new FontIcon { Glyph = "\uE893" }
             };
-            playNextButton.Click += (sender, e) => PlayNext(flyout, song);
+            playNextButton.Click += (sender, e) => { list.PlayNextCommand.Execute(song); flyout.Hide(); };
 
             var addToQueueButton = new AppBarButton
             {
                 Label = "Add to Queue",
                 Icon = new FontIcon { Glyph = "\uE710" }
             };
-            addToQueueButton.Click += (sender, e) => AddToQueue(flyout, song);
+            addToQueueButton.Click += (sender, e) => { list.EnqueueCommand.Execute(song); flyout.Hide(); };
 
             var separator = new AppBarSeparator();
 
@@ -52,14 +45,14 @@ namespace WinSonic.Controls
                     Glyph = song.IsFavourite ? "\uEA92" : "\uEB51"
                 }
             };
-            favouriteToggleButton.Click += (sender, e) => Favourite(flyout, song, page, gridTable, songs);
+            favouriteToggleButton.Click += async (sender, e) => { flyout.Hide(); await list.ToggleFavouriteCommand.ExecuteAsync(song); };
 
             var addToPlaylistButton = new AppBarButton
             {
                 Label = "Add to Playlist",
                 Icon = new FontIcon { Glyph = "\uEA37" }
             };
-            addToPlaylistButton.Click += (sender, e) => AddToPlaylist(flyout, song, page, gridTable, songs);
+            addToPlaylistButton.Click += (sender, e) => AddToPlaylist(flyout, song, page);
 
             flyout.PrimaryCommands.Add(playNowButton);
             flyout.PrimaryCommands.Add(playNextButton);
@@ -71,56 +64,7 @@ namespace WinSonic.Controls
             return flyout;
         }
 
-        public static void PlayNow(CommandBarFlyout flyout, Song song, List<Song> songs, BehaviorSettingGroup.GridTableDoubleClickBehavior behavior)
-        {
-            PlayerPlaylist.Instance.ClearSongs();
-            if (behavior == BehaviorSettingGroup.GridTableDoubleClickBehavior.LoadCurrent)
-            {
-                PlayerPlaylist.Instance.AddSong(song);
-            }
-            else if (behavior == BehaviorSettingGroup.GridTableDoubleClickBehavior.LoadAll)
-            {
-                foreach (var s in songs)
-                {
-                    PlayerPlaylist.Instance.AddSong(s);
-                }
-                PlayerPlaylist.Instance.PlaySong(songs.IndexOf(song));
-            }
-            else
-            {
-                throw new ArgumentException("Unexpected GridTableDoubleClickBehavior value.");
-            }
-            flyout.Hide();
-        }
-
-        private static void PlayNext(CommandBarFlyout flyout, Song song)
-        {
-            PlayerPlaylist.Instance.AddNextSong(song);
-            flyout.Hide();
-        }
-
-        private static void AddToQueue(CommandBarFlyout flyout, Song song)
-        {
-            PlayerPlaylist.Instance.AddSong(song);
-            flyout.Hide();
-        }
-
-        private static async void Favourite(CommandBarFlyout flyout, Song song, Page page, GridTable gridTable, List<Song> songs)
-        {
-            bool success = await SubsonicApiHelper.Star(song.Server, !song.IsFavourite, SubsonicApiHelper.StarType.Song, song.Id);
-            if (success)
-            {
-                song.IsFavourite = !song.IsFavourite;
-                var index = songs.IndexOf(song);
-                if (index != -1)
-                {
-                    gridTable.SetHighlighted(index, song.IsFavourite);
-                }
-            }
-            flyout.Hide();
-        }
-
-        private static async void AddToPlaylist(CommandBarFlyout flyout, Song song, Page page, GridTable gridTable, List<Song> songs)
+        private static async void AddToPlaylist(CommandBarFlyout flyout, Song song, Page page)
         {
             flyout.Hide();
             var result = AddToPlaylistDialog.CreateDialog(page, song);
