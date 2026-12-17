@@ -20,6 +20,9 @@ namespace WinSonic.Player
         ONE
     }
 
+    /// <summary>The queue and where playback was in it, to bring it back after it was cleared.</summary>
+    public sealed record QueueSnapshot(IReadOnlyList<Song> Songs, int CurrentIndex, TimeSpan Position, bool WasPlaying);
+
     /// <summary>
     /// Owns the play queue and playback. The queue's songs and their playback items are kept together in one list,
     /// so the song shown as playing is always the one Windows is playing. Pages and controls change the queue only
@@ -29,6 +32,11 @@ namespace WinSonic.Player
     public sealed class PlayerService : WinSonic.ViewModels.IPlayQueue
     {
         private sealed record Entry(Song Song, MediaPlaybackItem Item);
+
+        // A stuck song is restarted automatically this many times in a row; after that it waits for the user.
+        private const int MaxAutomaticRecoveries = 3;
+        // How long a song may be opening or buffering without progress before it counts as stuck.
+        private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(10);
 
         private readonly object _lock = new();
         private readonly List<Entry> _entries = [];
@@ -45,6 +53,21 @@ namespace WinSonic.Player
         private bool _idle = true;
         private int _playSubmitted;
         private RepeatMode _repeatMode;
+        // Where the current song last played successfully, to resume there if its stream fails.
+        private long _lastPositionTicks;
+        private TimeSpan _lastSeekTarget;
+        private long _lastSeekAt;
+        // Checks every second whether the playing song got stuck; see CheckForStall.
+        private readonly DispatcherQueueTimer _watchdog;
+        private DateTime? _stalledSince;
+        private int _automaticRecoveries;
+        private int _playingTicks;
+        // Automatic recovery gave up: the song is paused, and Play restarts it.
+        private bool _needsRecovery;
+        // Where a restored song should continue from, applied once it has opened. (Giving the item a start time
+        // instead makes Windows treat it as a clip that begins there: the position and length are then counted
+        // from that point, and the player jumps to the clip's end.)
+        private (MediaPlaybackItem Item, TimeSpan Position)? _resumeAt;
 
         public MediaPlayer MediaPlayer { get; } = new();
 
@@ -52,19 +75,38 @@ namespace WinSonic.Player
         public event EventHandler? QueueChanged;
         /// <summary>A different song (or the same one again, when repeating) started, or the queue emptied.</summary>
         public event EventHandler<Song?>? CurrentSongChanged;
+        /// <summary>Playback started or stopped (paused, ended, or the queue was cleared).</summary>
+        public event EventHandler? IsPlayingChanged;
+        /// <summary><see cref="RepeatMode"/> changed.</summary>
+        public event EventHandler? RepeatModeChanged;
 
         public PlayerService()
         {
             _list = CreateList();
             MediaPlayer.AudioCategory = MediaPlayerAudioCategory.Media;
-            MediaPlayer.MediaEnded += (_, _) => { lock (_lock) { _idle = true; } };
+            MediaPlayer.MediaEnded += (_, _) => { lock (_lock) { _idle = true; } PlaybackLog.Write("Ended"); };
+            MediaPlayer.MediaFailed += (_, args) => PlaybackLog.Write($"MediaFailed {args.Error} 0x{args.ExtendedErrorCode?.HResult:X8} {args.ErrorMessage}");
+            MediaPlayer.PlaybackSession.PlaybackStateChanged += (session, _) => PlaybackLog.Write(
+                $"State {session.PlaybackState} at {session.Position:mm\\:ss\\.f} of {session.NaturalDuration:mm\\:ss\\.f}");
+            MediaPlayer.PlaybackSession.BufferingStarted += (session, _) => PlaybackLog.Write($"Buffering at {session.Position:mm\\:ss\\.f}");
+            MediaPlayer.PlaybackSession.SeekCompleted += (session, _) => PlaybackLog.Write($"SeekCompleted at {session.Position:mm\\:ss\\.f}");
+            MediaPlayer.PlaybackSession.NaturalDurationChanged += (session, _) =>
+            {
+                PlaybackLog.Write($"NaturalDuration {session.NaturalDuration:mm\\:ss\\.f}");
+                ApplyResumePosition();
+            };
             MediaPlayer.PlaybackSession.PositionChanged += PlaybackSession_PositionChanged;
+            MediaPlayer.PlaybackSession.PlaybackStateChanged += (_, _) => Raise(IsPlayingChanged);
             var smtc = MediaPlayer.SystemMediaTransportControls;
             smtc.IsEnabled = true;
             smtc.IsPlayEnabled = true;
             smtc.IsPauseEnabled = true;
             smtc.IsNextEnabled = true;
             smtc.IsPreviousEnabled = true;
+            _watchdog = _dispatcher.CreateTimer();
+            _watchdog.Interval = TimeSpan.FromSeconds(1);
+            _watchdog.Tick += (_, _) => CheckForStall();
+            _watchdog.Start();
         }
 
         public IReadOnlyList<Song> Queue
@@ -91,7 +133,219 @@ namespace WinSonic.Player
                 _repeatMode = value;
                 // Repeat one also needs the list to wrap, so the last song can loop: see List_CurrentItemChanged.
                 _list.AutoRepeatEnabled = value != RepeatMode.OFF;
+                Raise(RepeatModeChanged);
             }
+        }
+
+        public bool IsPlaying => MediaPlayer.PlaybackSession.PlaybackState
+            is MediaPlaybackState.Playing or MediaPlaybackState.Opening or MediaPlaybackState.Buffering;
+
+        /// <summary>Where playback is in the current song.</summary>
+        public TimeSpan Position
+        {
+            get => MediaPlayer.PlaybackSession.Position;
+            set
+            {
+                // A seek reopens the stream; a second one to the same spot moments later replays the bit in between.
+                long now = Environment.TickCount64;
+                if ((value - _lastSeekTarget).Duration() < TimeSpan.FromMilliseconds(250) && now - _lastSeekAt < 1000)
+                {
+                    return;
+                }
+                _lastSeekTarget = value;
+                _lastSeekAt = now;
+                PlaybackLog.Write($"Seek to {value:mm\\:ss\\.f} from {MediaPlayer.PlaybackSession.Position:mm\\:ss\\.f} ({MediaPlayer.PlaybackSession.PlaybackState})");
+                Interlocked.Exchange(ref _lastPositionTicks, value.Ticks);
+                MediaPlayer.PlaybackSession.Position = value;
+            }
+        }
+
+        /// <summary>
+        /// The current song's length: what the server reported, which is exact, or else what the player worked out.
+        /// </summary>
+        public TimeSpan Duration
+        {
+            get
+            {
+                var song = CurrentSong;
+                return song != null && song.Duration > 0
+                    ? TimeSpan.FromSeconds(song.Duration)
+                    : MediaPlayer.PlaybackSession.NaturalDuration;
+            }
+        }
+
+        public void TogglePlayPause()
+        {
+            // Pressed while the song hangs loading: the user wants it to play, not to pause. Try again now.
+            if (_stalledSince is DateTime since && DateTime.UtcNow - since > TimeSpan.FromSeconds(3))
+            {
+                RecoverPlayingSong(automatic: false);
+                return;
+            }
+            if (IsPlaying)
+            {
+                MediaPlayer.Pause();
+                return;
+            }
+            lock (_lock)
+            {
+                if (_entries.Count == 0)
+                {
+                    return;
+                }
+                _idle = false;
+            }
+            if (_needsRecovery)
+            {
+                RecoverPlayingSong(automatic: false);
+                return;
+            }
+            Attach();
+            MediaPlayer.Play();
+        }
+
+        /// <summary>Plays the next song in the queue. At the end of the queue, wraps around only when repeating.</summary>
+        public void Next()
+        {
+            lock (_lock)
+            {
+                int index = _current == null ? -1 : _entries.IndexOf(_current);
+                if (index < 0 || (index == _entries.Count - 1 && _repeatMode == RepeatMode.OFF))
+                {
+                    return;
+                }
+                _idle = false;
+            }
+            _list.MoveNext();
+            MediaPlayer.Play();
+        }
+
+        /// <summary>Like most players: restarts the song if it has played a few seconds, otherwise plays the previous one.</summary>
+        public void Previous()
+        {
+            int index;
+            lock (_lock)
+            {
+                index = _current == null ? -1 : _entries.IndexOf(_current);
+                if (index < 0)
+                {
+                    return;
+                }
+                _idle = false;
+            }
+            if (Position > TimeSpan.FromSeconds(3) || index == 0)
+            {
+                Position = TimeSpan.Zero;
+            }
+            else
+            {
+                _list.MovePrevious();
+            }
+            MediaPlayer.Play();
+        }
+
+        /// <summary>Puts the songs after the playing one in random order. Played songs and the playing one stay put.</summary>
+        public void ShuffleUpcoming()
+        {
+            List<int> order;
+            lock (_lock)
+            {
+                int current = _current == null ? -1 : _entries.IndexOf(_current);
+                order = [.. Enumerable.Range(0, current + 1)];
+                order.AddRange(Enumerable.Range(current + 1, _entries.Count - current - 1).OrderBy(_ => Random.Shared.Next()));
+            }
+            Reorder(order);
+        }
+
+        /// <summary>
+        /// Rearranges the queue: <paramref name="order"/> lists the current positions in their new order.
+        /// The playing song keeps playing, even when it moves.
+        /// </summary>
+        public void Reorder(IReadOnlyList<int> order)
+        {
+            lock (_lock)
+            {
+                if (order.Count != _entries.Count || order.Distinct().Count() != order.Count
+                    || order.Any(i => i < 0 || i >= _entries.Count))
+                {
+                    return;
+                }
+                var reordered = order.Select(i => _entries[i]).ToList();
+                // Removing the item Windows is playing would skip it. So keep that item in the list and move the
+                // others around it: remove them all, then put back the ones before it and append the ones after it.
+                var pinned = _list.CurrentItem is MediaPlaybackItem item && _entries.Any(e => e.Item == item) ? item : null;
+                for (int i = _list.Items.Count - 1; i >= 0; i--)
+                {
+                    if (_list.Items[i] != pinned)
+                    {
+                        _list.Items.RemoveAt(i);
+                    }
+                }
+                int pinnedAt = pinned == null ? -1 : reordered.FindIndex(e => e.Item == pinned);
+                for (int i = 0; i < reordered.Count; i++)
+                {
+                    if (pinned == null || i > pinnedAt)
+                    {
+                        _list.Items.Add(reordered[i].Item);
+                    }
+                    else if (i < pinnedAt)
+                    {
+                        _list.Items.Insert(i, reordered[i].Item);
+                    }
+                }
+                _entries.Clear();
+                _entries.AddRange(reordered);
+            }
+            Raise(QueueChanged);
+        }
+
+        /// <summary>Removes several songs, by position. Removing the playing song moves on to the next one that stays.</summary>
+        public void Remove(IEnumerable<int> indices)
+        {
+            // From the back, so removing one doesn't shift the positions of the others.
+            foreach (int index in indices.Distinct().OrderByDescending(i => i))
+            {
+                Remove(index);
+            }
+        }
+
+        public QueueSnapshot TakeSnapshot()
+        {
+            lock (_lock)
+            {
+                return new([.. _entries.Select(e => e.Song)], _current == null ? -1 : _entries.IndexOf(_current), Position, IsPlaying);
+            }
+        }
+
+        /// <summary>Brings back a queue from <see cref="TakeSnapshot"/>, at the song and position it was at.</summary>
+        public void Restore(QueueSnapshot snapshot)
+        {
+            if (snapshot.Songs.Count == 0)
+            {
+                return;
+            }
+            int start = Math.Clamp(snapshot.CurrentIndex, 0, snapshot.Songs.Count - 1);
+            lock (_lock)
+            {
+                _list = CreateList();
+                _entries.Clear();
+                for (int i = 0; i < snapshot.Songs.Count; i++)
+                {
+                    var song = snapshot.Songs[i];
+                    var entry = new Entry(song, CreatePlaybackItem(song));
+                    _entries.Add(entry);
+                    _list.Items.Add(entry.Item);
+                }
+                _list.StartingItem = _entries[start].Item;
+                _resumeAt = snapshot.Position > TimeSpan.Zero ? (_entries[start].Item, snapshot.Position) : null;
+                _idle = false;
+            }
+            Attach();
+            if (snapshot.WasPlaying)
+            {
+                MediaPlayer.Play();
+            }
+            Raise(QueueChanged);
         }
 
         /// <summary>Replaces the queue with <paramref name="songs"/> and plays the one at <paramref name="startIndex"/>.</summary>
@@ -242,6 +496,7 @@ namespace WinSonic.Player
             _attached = null;
             Raise(QueueChanged);
             Raise(CurrentSongChanged, null);
+            Raise(IsPlayingChanged);
         }
 
         /// <summary>Makes the current list the player's source, unless it already is (re-setting it restarts playback).</summary>
@@ -258,7 +513,81 @@ namespace WinSonic.Player
         {
             var list = new MediaPlaybackList { AutoRepeatEnabled = _repeatMode != RepeatMode.OFF };
             list.CurrentItemChanged += List_CurrentItemChanged;
+            list.ItemFailed += List_ItemFailed;
             return list;
+        }
+
+        // Raised on a background thread, when Windows reports that it can't play a song.
+        private void List_ItemFailed(MediaPlaybackList sender, MediaPlaybackItemFailedEventArgs args)
+        {
+            PlaybackLog.Write($"ItemFailed {args.Error.ErrorCode} 0x{args.Error.ExtendedError?.HResult:X8} {args.Error.ExtendedError?.Message}");
+            OnUiThread(() =>
+            {
+                if (sender == _list && (args.Item == _current?.Item || args.Item == _list.StartingItem))
+                {
+                    RecoverPlayingSong(automatic: true);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Notices a song that stopped making progress while opening or buffering. When a stream fails (a dropped
+        /// connection, or the server choking on many seeks in a row), Windows often doesn't report an error: the
+        /// song just hangs, and playing it again does nothing.
+        /// </summary>
+        private void CheckForStall()
+        {
+            var state = MediaPlayer.PlaybackSession.PlaybackState;
+            bool hasQueue;
+            lock (_lock)
+            {
+                hasQueue = _entries.Count > 0;
+            }
+            if (hasQueue && state is MediaPlaybackState.Opening or MediaPlaybackState.Buffering)
+            {
+                _stalledSince ??= DateTime.UtcNow;
+                if (DateTime.UtcNow - _stalledSince.Value > StallTimeout)
+                {
+                    PlaybackLog.Write($"Stalled in {state} since {_stalledSince:HH:mm:ss}");
+                    RecoverPlayingSong(automatic: true);
+                }
+                return;
+            }
+            _stalledSince = null;
+            // Playing fine for a while: the next problem gets the full number of automatic tries again.
+            _playingTicks = state == MediaPlaybackState.Playing ? _playingTicks + 1 : 0;
+            if (_playingTicks >= 5)
+            {
+                _automaticRecoveries = 0;
+            }
+        }
+
+        /// <summary>
+        /// Restarts the playing song from where it was, with fresh playback items: what adding the songs again
+        /// does, which is what reliably gets a stuck song going. Automatic tries are limited, so a song that can't
+        /// be played doesn't loop forever; it then pauses, and Play tries again.
+        /// </summary>
+        private void RecoverPlayingSong(bool automatic)
+        {
+            _stalledSince = null;
+            PlaybackLog.Write($"Recover (automatic: {automatic}, tries so far: {_automaticRecoveries}) at {TimeSpan.FromTicks(Interlocked.Read(ref _lastPositionTicks)):mm\\:ss\\.f}");
+            if (automatic && _automaticRecoveries >= MaxAutomaticRecoveries)
+            {
+                _needsRecovery = true;
+                MediaPlayer.Pause();
+                return;
+            }
+            _automaticRecoveries = automatic ? _automaticRecoveries + 1 : 0;
+            _needsRecovery = false;
+            QueueSnapshot snapshot;
+            lock (_lock)
+            {
+                int index = _current != null ? _entries.IndexOf(_current)
+                    : _entries.FindIndex(e => e.Item == (_list.CurrentItem ?? _list.StartingItem));
+                snapshot = new([.. _entries.Select(e => e.Song)], Math.Max(0, index),
+                    TimeSpan.FromTicks(Interlocked.Read(ref _lastPositionTicks)), WasPlaying: true);
+            }
+            Restore(snapshot);
         }
 
         // Raised on a background thread.
@@ -281,9 +610,14 @@ namespace WinSonic.Player
                 }
                 _current = _entries.FirstOrDefault(e => e.Item == args.NewItem);
                 song = _current?.Song;
+                PlaybackLog.Write($"CurrentItem #{(_current == null ? -1 : _entries.IndexOf(_current))} ({args.Reason}), song {song?.Id}, start time {args.NewItem?.StartTime:mm\\:ss\\.f}, length {song?.Duration}s, type {song?.ContentType}");
                 Interlocked.Exchange(ref _playSubmitted, 0);
+                // A restored or recovered song continues part-way in; that is where it resumes if it gets stuck again.
+                Interlocked.Exchange(ref _lastPositionTicks,
+                    _resumeAt is var (resumeItem, resumeAt) && resumeItem == args.NewItem ? resumeAt.Ticks : 0);
             }
             Raise(CurrentSongChanged, song);
+            ApplyResumePosition(); // In case the song opened before it became current.
             if (song != null)
             {
                 _ = TryScrobble(song, submission: false);
@@ -297,6 +631,10 @@ namespace WinSonic.Player
         /// </summary>
         private async void PlaybackSession_PositionChanged(MediaPlaybackSession sender, object args)
         {
+            if (sender.PlaybackState == MediaPlaybackState.Playing && sender.Position > TimeSpan.Zero)
+            {
+                Interlocked.Exchange(ref _lastPositionTicks, sender.Position.Ticks);
+            }
             var song = CurrentSong;
             if (song == null || Volatile.Read(ref _playSubmitted) == 1)
             {
@@ -327,13 +665,31 @@ namespace WinSonic.Player
             }
         }
 
+        /// <summary>Seeks a restored song to where it was, once it has opened (seeking before that is ignored).</summary>
+        private void ApplyResumePosition()
+        {
+            TimeSpan position;
+            lock (_lock)
+            {
+                if (_resumeAt is not var (item, at) || _list.CurrentItem != item
+                    || MediaPlayer.PlaybackSession.NaturalDuration <= TimeSpan.Zero)
+                {
+                    return;
+                }
+                _resumeAt = null;
+                position = at;
+            }
+            PlaybackLog.Write($"Resume at {position:mm\\:ss\\.f}");
+            Interlocked.Exchange(ref _lastPositionTicks, position.Ticks);
+            MediaPlayer.PlaybackSession.Position = position;
+        }
+
         private static MediaPlaybackItem CreatePlaybackItem(Song song)
         {
-            // Tell Media Foundation the content type instead of letting it sniff the HTTP response,
-            // which can fail with "format not supported" when it reopens the stream after a seek.
-            var mediaSource = string.IsNullOrEmpty(song.ContentType)
-                ? MediaSource.CreateFromUri(song.StreamUri)
-                : MediaSource.CreateFromStreamReference(RandomAccessStreamReference.CreateFromUri(song.StreamUri), song.ContentType);
+            // Media Foundation's own HTTP reader. Wrapping the stream in RandomAccessStreamReference.CreateFromUri
+            // (to pass the content type) broke after seeks: 20-30 seconds later, when the player read further,
+            // decoding failed (DecodeError 0x80070057), on FLAC and MP3 alike, as the playback log showed on a real server.
+            var mediaSource = MediaSource.CreateFromUri(song.StreamUri);
             var playbackItem = new MediaPlaybackItem(mediaSource);
 
             var props = playbackItem.GetDisplayProperties();

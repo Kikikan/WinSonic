@@ -29,19 +29,19 @@ public sealed partial class SongCollectionCommandBar : UserControl
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
     {
         await CheckSongs();
-        SongCollectionCommandBarFlyout.PlayNow(Songs, null);
+        SongCollectionMenu.PlayNow(Songs);
     }
 
     private async void PlayNextButton_Click(object sender, RoutedEventArgs e)
     {
         await CheckSongs();
-        SongCollectionCommandBarFlyout.PlayNext(Songs, null);
+        SongCollectionMenu.PlayNext(Songs);
     }
 
     private async void AddToQueueButton_Click(object sender, RoutedEventArgs e)
     {
         await CheckSongs();
-        SongCollectionCommandBarFlyout.AddToQueue(Songs, null);
+        SongCollectionMenu.AddToQueue(Songs);
     }
 
     private async void FavouriteButton_Click(object sender, RoutedEventArgs e)
@@ -64,7 +64,7 @@ public sealed partial class SongCollectionCommandBar : UserControl
     private async void AddToPlaylistButton_Click(object sender, RoutedEventArgs e)
     {
         await CheckSongs();
-        await SongCollectionCommandBarFlyout.AddToPlaylist(Songs, GetContainingPage(this), null);
+        await SongCollectionMenu.AddToPlaylist(Songs, GetContainingPage(this));
     }
 
     private static Page GetContainingPage(DependencyObject? obj)

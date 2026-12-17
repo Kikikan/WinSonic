@@ -5,6 +5,8 @@ using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using System.ComponentModel;
 using WinSonic.Controls;
 using WinSonic.Model.Api;
@@ -36,14 +38,8 @@ namespace WinSonic.Pages
         public AlbumDetailPage()
         {
             InitializeComponent();
-            SongGridTable.Columns = [
-                SongColumns.Track(),
-                SongColumns.Title(4),
-                SongColumns.Artist(3),
-                SongColumns.Time(),
-            ];
-            SongGridTable.Highlight = item => ((Song)item).IsFavourite;
-            ViewModel.SongChanged += (_, song) => SongGridTable.Refresh(song);
+            SongTable.Setup(SongGridTable, ViewModel, SongTable.Track(), SongTable.Title(4), SongTable.Artist(3));
+            SongGridTable.EmptyText = "This album has no songs.";
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -101,20 +97,47 @@ namespace WinSonic.Pages
 
         private async void Page_Loaded(object sender, RoutedEventArgs e)
         {
-            if (DetailedObject != null)
+            await LoadSongs();
+            await LoadNotes();
+        }
+
+        private async Task LoadSongs()
+        {
+            if (DetailedObject == null)
+            {
+                return;
+            }
+            SongGridTable.ShowLoading();
+            try
+            {
+                var album = await SubsonicApiHelper.GetAlbum(DetailedObject.ApiObject.Server, DetailedObject.ApiObject.Id);
+                var songs = album?.Song.Select(song => new Song(song, DetailedObject.ApiObject.Server)).ToList() ?? [];
+                CommandBar.Songs.Clear();
+                CommandBar.Songs.AddRange(songs);
+                ViewModel.Load(songs);
+                SongGridTable.ClearMessage();
+            }
+            catch (Exception ex)
+            {
+                SongGridTable.ShowMessage(App.DescribeError(ex), "Retry", async () => await LoadSongs());
+            }
+        }
+
+        /// <summary>The album's description. Optional: without it the page works as well.</summary>
+        private async Task LoadNotes()
+        {
+            if (DetailedObject == null)
+            {
+                return;
+            }
+            try
             {
                 var albumInfo = await SubsonicApiHelper.GetAlbumInfo(DetailedObject.ApiObject.Server, DetailedObject.ApiObject.Id);
-                if (albumInfo != null)
-                {
-                    NoteTextBlock.Text = albumInfo.Notes;
-                }
-                var album = await SubsonicApiHelper.GetAlbum(DetailedObject.ApiObject.Server, DetailedObject.ApiObject.Id);
-                if (album != null)
-                {
-                    var songs = album.Song.Select(song => new Song(song, DetailedObject.ApiObject.Server)).ToList();
-                    CommandBar.Songs.AddRange(songs);
-                    ViewModel.Load(songs);
-                }
+                NoteTextBlock.Text = albumInfo?.Notes;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Album notes failed: {ex.Message}");
             }
         }
 
@@ -123,9 +146,9 @@ namespace WinSonic.Pages
             ViewModel.PlayCommand.Execute((Song)e.Item);
         }
 
-        private CommandBarFlyout SongGridTable_RowRightTapped(object sender, RowEvent e)
+        private FlyoutBase SongGridTable_RowRightTapped(object sender, RowEvent e)
         {
-            return SongCommandBarFlyout.Create(ViewModel, (Song)e.Item, this);
+            return SongMenu.Create(ViewModel, (Song)e.Item, this);
         }
     }
 }

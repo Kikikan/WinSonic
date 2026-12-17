@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"  
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"  
     xmlns:local="using:WinSonic"  
+    xmlns:controls="using:WinSonic.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"  
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"  
     mc:Ignorable="d"  
@@ -37,19 +38,6 @@
                    TextAlignment="Center"  
                    Margin="10,0,10,10" />
 
-        <MediaPlayerElement Grid.Row="2"  
-                            x:Name="MiniMediaPlayer"  
-                            Width="300"  
-                            Height="160"  
-                            HorizontalAlignment="Stretch"  
-                            VerticalAlignment="Bottom"  
-                            AreTransportControlsEnabled="True"  
-                            AutoPlay="True">
-            <MediaPlayerElement.TransportControls>
-                <MediaTransportControls  
-                    MinWidth="0"  
-                    MinHeight="0" />
-            </MediaPlayerElement.TransportControls>
-        </MediaPlayerElement>
+        <controls:PlayerBar Grid.Row="2" Compact="True" Margin="12 0" VerticalAlignment="Center"/>
     </Grid>
 </Window>

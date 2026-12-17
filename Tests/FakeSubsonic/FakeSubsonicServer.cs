@@ -29,6 +29,12 @@ public sealed class FakeSubsonicServer : IDisposable
     public string Password { get; }
     public List<FakeSong> Songs { get; } = [];
     public ConcurrentQueue<FakeRequest> Requests { get; } = new();
+
+    // Song id → how many more of its stream requests fail.
+    private readonly ConcurrentDictionary<string, int> _failingStreams = new();
+
+    /// <summary>The next <paramref name="times"/> stream requests for a song fail with a server error, like a dropped stream.</summary>
+    public void FailStream(string songId, int times = 1) => _failingStreams[songId] = times;
     /// <summary>The address a client should be configured with, e.g. http://localhost:51234/navidrome</summary>
     public string Address { get; }
 
@@ -122,6 +128,13 @@ public sealed class FakeSubsonicServer : IDisposable
         switch (endpoint)
         {
             case "stream":
+                string id = context.Request.QueryString["id"] ?? "";
+                if (_failingStreams.TryGetValue(id, out int failures) && failures > 0)
+                {
+                    _failingStreams[id] = failures - 1;
+                    context.Response.StatusCode = 500;
+                    return;
+                }
                 WriteBytes(context, "audio/wav", SilentWav.Value);
                 return;
             case "getCoverArt":

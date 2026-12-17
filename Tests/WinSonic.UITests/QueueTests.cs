@@ -1,3 +1,5 @@
+using FlaUI.Core.Tools;
+
 namespace WinSonic.UITests;
 
 /// <summary>
@@ -42,5 +44,72 @@ public sealed class QueueTests(WinSonicApp app) : IClassFixture<WinSonicApp>
         app.OpenQueue();
 
         Assert.Equal(["Test Song 0020", "Test Song 0025", "Test Song 0021", "Test Song 0022"], app.QueueTitles());
+    }
+
+    [Fact]
+    public async Task Next_in_the_player_bar_plays_the_next_song_in_the_queue()
+    {
+        await PlayAndQueue("Test Song 0005", "Test Song 0006");
+
+        app.Click("NextButton");
+
+        Assert.True(await app.WaitUntilPlaying("song-0006"), "The next song did not start playing.");
+    }
+
+    [Fact]
+    public async Task Clearing_the_queue_can_be_undone()
+    {
+        // One click on Clear used to lose a queue built song by song.
+        await PlayAndQueue("Test Song 0015", "Test Song 0016", "Test Song 0017");
+        app.OpenQueue();
+
+        app.Click("ClearButton");
+        Assert.True(Retry.WhileTrue(() => app.QueueTitles().Count > 0, TimeSpan.FromSeconds(5)).Success, "The queue was not cleared.");
+        var undo = Retry.WhileNull(() => app.FindInAnyWindow("Undo"), TimeSpan.FromSeconds(5)).Result;
+        Assert.True(undo != null, "No Undo after clearing.");
+        undo.Click();
+
+        Assert.Equal(["Test Song 0015", "Test Song 0016", "Test Song 0017"],
+            Retry.WhileEmpty(app.QueueTitles, TimeSpan.FromSeconds(5)).Result);
+        Assert.Equal("Test Song 0015", app.PlayingInQueue());
+        Assert.True(Retry.WhileFalse(() => app.NameOf("PlayPauseButton") == "Pause", TimeSpan.FromSeconds(5)).Success,
+            "Playback did not resume.");
+    }
+
+    [Fact]
+    public async Task Shuffling_the_queue_keeps_the_playing_song_playing()
+    {
+        // Rearranging the queue (shuffle, or dragging songs) must move the other songs around the one Windows is
+        // playing; removing and re-adding it would skip to another song.
+        await PlayAndQueue("Test Song 0021", "Test Song 0022", "Test Song 0023", "Test Song 0024", "Test Song 0025");
+        app.OpenQueue();
+        app.Row("Test Song 0023").DoubleClick();
+        Assert.True(await app.WaitUntilPlaying("song-0023"), "The picked song did not start playing.");
+        int nowPlayingNotices = app.Server.Requests.Count(r => r.Endpoint == "scrobble" && r.Query["submission"] == "false");
+
+        app.Click("ShuffleButton");
+        await Task.Delay(1000);
+
+        var titles = app.QueueTitles();
+        Assert.Equal(["Test Song 0021", "Test Song 0022", "Test Song 0023"], titles.Take(3));
+        Assert.Equal(["Test Song 0024", "Test Song 0025"], titles.Skip(3).Order());
+        Assert.Equal("Test Song 0023", app.PlayingInQueue());
+        Assert.Equal(nowPlayingNotices, app.Server.Requests.Count(r => r.Endpoint == "scrobble" && r.Query["submission"] == "false"));
+    }
+
+    [Fact]
+    public async Task A_song_whose_stream_fails_still_plays()
+    {
+        // A dropped stream (or a server choking on many seeks) used to stop the song for good: Play did nothing
+        // and only adding the song again helped.
+        app.Server.FailStream("song-0028");
+        app.OpenPage("Songs");
+
+        app.Row("Test Song 0028").DoubleClick();
+
+        Assert.True(Retry.WhileFalse(() => app.Server.Requests.Count(r => r.Endpoint == "stream" && r.Query["id"] == "song-0028") >= 2,
+            TimeSpan.FromSeconds(30)).Success, "The failed stream was not tried again.");
+        Assert.True(Retry.WhileFalse(() => app.NameOf("PlayPauseButton") == "Pause", TimeSpan.FromSeconds(10)).Success,
+            "The song is not playing.");
     }
 }

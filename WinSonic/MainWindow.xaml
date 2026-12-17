@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:WinSonic"
+    xmlns:controls="using:WinSonic.Controls"
     xmlns:tb="using:H.NotifyIcon"  
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -148,7 +149,7 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.AutoSuggestBox>
-                <AutoSuggestBox QueryIcon="Find" AutomationProperties.Name="Search" PlaceholderText="Search everywhere"
+                <AutoSuggestBox x:Name="SearchBox" QueryIcon="Find" AutomationProperties.Name="Search" PlaceholderText="Search everywhere (Ctrl+F)"
                                 TextChanged="AutoSuggestBox_TextChanged" SuggestionChosen="AutoSuggestBox_SuggestionChosen">
                     <AutoSuggestBox.ItemTemplate>
                         <DataTemplate>
@@ -187,8 +188,12 @@
             </Button>
             
 
-            <MediaPlayerElement x:Name="MediaPlayerElement" Grid.Column="1" AreTransportControlsEnabled="True" HorizontalAlignment="Stretch"/>
+            <controls:PlayerBar Grid.Column="1" Margin="12 0 0 0"/>
         </Grid>
+
+        <!-- Problems that don't need a decision, such as the server being unreachable. -->
+        <InfoBar x:Name="NoticeInfoBar" Grid.Row="1" IsOpen="False" Severity="Warning" Title="Connection problem"
+                 VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="640" Margin="0 0 0 12" Canvas.ZIndex="10"/>
 
         <!-- Loading Overlay -->
         <Grid x:Name="LoadingOverlay"

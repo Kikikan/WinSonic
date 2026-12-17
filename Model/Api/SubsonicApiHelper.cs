@@ -154,13 +154,15 @@ namespace WinSonic.Model.Api
         /// <summary>
         /// Every song on the server, fetched with search3 one page at a time, so libraries of any size load fully.
         /// </summary>
-        public static async Task<List<Song>> GetAllSongs(Server server, int pageSize = 500)
+        /// <param name="progress">Told how many songs have been loaded so far, after each page.</param>
+        public static async Task<List<Song>> GetAllSongs(Server server, int pageSize = 500, IProgress<int>? progress = null)
         {
             List<Song> songs = [];
             while (true)
             {
                 var page = (await Search(server, songCount: pageSize, songOffset: songs.Count, artistCount: 0, albumCount: 0)).Item1;
                 songs.AddRange(page);
+                progress?.Report(songs.Count);
                 if (page.Count < pageSize)
                 {
                     return songs;

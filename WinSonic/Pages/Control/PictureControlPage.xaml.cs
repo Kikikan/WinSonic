@@ -24,7 +24,7 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
     private void OnPropertyChanged(string propertyName) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
-    public delegate Task<CommandBarFlyout> RightTappedPictureHandler(int index, InfoWithPicture picture);
+    public delegate Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase? RightTappedPictureHandler(int index, InfoWithPicture picture);
     public event RightTappedPictureHandler? RightTappedPicture;
 
 
@@ -181,12 +181,12 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
         }
     }
 
-    private async void ControlGrid_RightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
+    private void ControlGrid_RightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
     {
         if (sender is Grid grid && grid.DataContext is InfoWithPicture infoWithPicture && RightTappedPicture != null)
         {
-            var commandBarFlyout = await RightTappedPicture.Invoke(Items.IndexOf(infoWithPicture), infoWithPicture);
-            commandBarFlyout.ShowAt(grid);
+            RightTappedPicture.Invoke(Items.IndexOf(infoWithPicture), infoWithPicture)
+                ?.ShowAt(grid, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(grid) });
         }
     }
 }

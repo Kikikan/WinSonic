@@ -142,6 +142,28 @@ public sealed class WinSonicApp : IDisposable
             TimeSpan.FromSeconds(15))
         .ContinueWith(t => t.Result != null);
 
+    /// <summary>Clicks a control of the main window by its automation id, e.g. "NextButton" in the player bar.</summary>
+    public void Click(string automationId)
+    {
+        var element = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId)),
+            TimeSpan.FromSeconds(5)).Result;
+        Assert.True(element != null, $"No '{automationId}'. Named elements: {DescribeNamedElements()}");
+        WaitUntilSettled(element);
+        element.Click();
+    }
+
+    /// <summary>The accessible name of a control of the main window, e.g. "Pause" for the play button while playing.</summary>
+    public string NameOf(string automationId) =>
+        MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId))?.Name ?? "";
+
+    /// <summary>The title of the queue row marked as playing (its name ends with "Now playing").</summary>
+    public string? PlayingInQueue() => MainWindow
+        .FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
+        .Select(e => e.Name)
+        .Where(name => name.EndsWith(", Now playing", StringComparison.Ordinal))
+        .Select(name => name.Split(", ")[1])
+        .FirstOrDefault();
+
     /// <summary>What UI Automation sees in the main window, for failure messages.</summary>
     private string DescribeNamedElements() => string.Join("; ", MainWindow.FindAllDescendants()
         .Where(e => !string.IsNullOrEmpty(e.Properties.Name.ValueOrDefault))

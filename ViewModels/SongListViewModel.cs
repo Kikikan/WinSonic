@@ -12,17 +12,12 @@ namespace WinSonic.ViewModels;
 public partial class SongListViewModel : ObservableObject
 {
     private readonly IPlayQueue _queue;
-    private readonly Func<Song, bool, Task<bool>> _setFavourite;
     private IReadOnlyList<Song> _all = [];
 
     /// <param name="queue">Where played and queued songs go.</param>
-    /// <param name="setFavourite">Stars or unstars a song on its server; returns whether it worked.
-    /// Defaults to the Subsonic star/unstar endpoints.</param>
-    public SongListViewModel(IPlayQueue queue, Func<Song, bool, Task<bool>>? setFavourite = null)
+    public SongListViewModel(IPlayQueue queue)
     {
         _queue = queue;
-        _setFavourite = setFavourite
-            ?? ((song, favourite) => SubsonicApiHelper.Star(song.Server, favourite, SubsonicApiHelper.StarType.Song, song.Id));
     }
 
     /// <summary>The songs shown, after the favourites filter.</summary>
@@ -73,16 +68,24 @@ public partial class SongListViewModel : ObservableObject
     private void Enqueue(Song song) => _queue.Enqueue([song]);
 
     [RelayCommand]
-    private async Task ToggleFavourite(Song song)
+    private Task ToggleFavourite(Song song) => Favourites.Toggle(song);
+
+    /// <summary>
+    /// Shows a song's new favourite state (see <see cref="Favourites.Changed"/>), whichever list it was changed in.
+    /// The page calls this while it is shown.
+    /// </summary>
+    public void Apply(FavouriteChange change)
     {
-        if (await _setFavourite(song, !song.IsFavourite))
+        bool any = false;
+        foreach (var song in _all.Where(change.IsFor))
         {
-            song.IsFavourite = !song.IsFavourite;
+            song.IsFavourite = change.IsFavourite;
             SongChanged?.Invoke(this, song);
-            if (FavouritesOnly)
-            {
-                ApplyFilter(); // An unfavourited song leaves the favourites list.
-            }
+            any = true;
+        }
+        if (any && FavouritesOnly)
+        {
+            ApplyFilter(); // An unfavourited song leaves the favourites list.
         }
     }
 

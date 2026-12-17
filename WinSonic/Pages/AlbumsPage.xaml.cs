@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -161,10 +162,10 @@ namespace WinSonic.Pages
             await Refresh();
         }
 
-        private async Task<CommandBarFlyout> AlbumControl_RightTappedPicture(int index, InfoWithPicture picture)
+        private FlyoutBase AlbumControl_RightTappedPicture(int index, InfoWithPicture picture)
         {
             var album = albums[index];
-            return SongCollectionCommandBarFlyout.Create(album, album, await SubsonicApiHelper.GetSongs(album), this, picture);
+            return SongCollectionMenu.Create(album, album, () => SubsonicApiHelper.GetSongs(album), this, picture);
         }
     }
 }

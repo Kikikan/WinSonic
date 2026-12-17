@@ -39,11 +39,15 @@ public class SongListTests
     [Fact]
     public async Task Unfavouriting_a_song_while_showing_favourites_removes_it_from_the_list()
     {
-        var list = new SongListViewModel(new RecordingQueue(), setFavourite: (_, _) => Task.FromResult(true));
+        Favourites.SetOnServer = (_, _) => Task.FromResult(true);
+        var list = new SongListViewModel(new RecordingQueue());
         list.Load([Song("A", favourite: true), Song("B", favourite: true)]);
         list.FavouritesOnly = true;
+        EventHandler<FavouriteChange> apply = (_, change) => list.Apply(change);
+        Favourites.Changed += apply;
 
         await list.ToggleFavouriteCommand.ExecuteAsync(list.Songs[0]);
+        Favourites.Changed -= apply;
 
         Assert.Equal(["B"], list.Songs.Select(s => s.Title));
     }

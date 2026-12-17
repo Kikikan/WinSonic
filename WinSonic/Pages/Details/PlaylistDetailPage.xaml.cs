@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using WinSonic.Controls;
 using WinSonic.Model.Api;
 using WinSonic.Pages.Control;
@@ -37,17 +39,14 @@ namespace WinSonic.Pages.Details
         public PlaylistDetailPage()
         {
             InitializeComponent();
-            SongGridTable.Columns = [
-                GridTableColumn.For<Song>("#", new GridLength(80, GridUnitType.Pixel),
+            SongTable.Setup(SongGridTable, ViewModel,
+                GridTableColumn.For<Song>("#", new GridLength(60, GridUnitType.Pixel),
                     s => positions.TryGetValue(s, out int position) ? position.ToString() : null,
                     s => positions.GetValueOrDefault(s)),
-                SongColumns.Title(4),
-                SongColumns.Artist(3),
-                SongColumns.Album(3),
-                SongColumns.Time(),
-            ];
-            SongGridTable.Highlight = item => ((Song)item).IsFavourite;
-            ViewModel.SongChanged += (_, song) => SongGridTable.Refresh(song);
+                SongTable.Title(4),
+                SongTable.Artist(3),
+                SongTable.Album(3));
+            SongGridTable.EmptyText = "This playlist is empty. Add songs with \u201cAdd to Playlist\u201d in a song's menu.";
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -65,14 +64,30 @@ namespace WinSonic.Pages.Details
 
         private async void Page_Loaded(object sender, RoutedEventArgs e)
         {
-            if (DetailedObject != null)
+            await LoadPlaylist();
+        }
+
+        private async Task LoadPlaylist()
+        {
+            if (DetailedObject == null)
+            {
+                return;
+            }
+            SongGridTable.ShowLoading();
+            try
             {
                 Playlist = new(await SubsonicApiHelper.GetPlaylist(DetailedObject.ApiObject.Server, DetailedObject.ApiObject.Id));
-                OnPropertyChanged(nameof(Playlist));
-                IsOwner = string.Equals(Playlist.Playlist.Owner, Playlist.Playlist.Server.Username, StringComparison.OrdinalIgnoreCase);
-                OnPropertyChanged(nameof(IsOwner));
-                ShowSongs();
             }
+            catch (Exception ex)
+            {
+                SongGridTable.ShowMessage(App.DescribeError(ex), "Retry", async () => await LoadPlaylist());
+                return;
+            }
+            OnPropertyChanged(nameof(Playlist));
+            IsOwner = string.Equals(Playlist.Playlist.Owner, Playlist.Playlist.Server.Username, StringComparison.OrdinalIgnoreCase);
+            OnPropertyChanged(nameof(IsOwner));
+            ShowSongs();
+            SongGridTable.ClearMessage();
         }
 
         private void ShowSongs()
@@ -105,9 +120,9 @@ namespace WinSonic.Pages.Details
             ViewModel.PlayCommand.Execute((Song)e.Item);
         }
 
-        private CommandBarFlyout SongGridTable_RowRightTapped(object sender, RowEvent e)
+        private FlyoutBase SongGridTable_RowRightTapped(object sender, RowEvent e)
         {
-            return SongCommandBarFlyout.Create(ViewModel, (Song)e.Item, this);
+            return SongMenu.Create(ViewModel, (Song)e.Item, this);
         }
 
         private async void EditButton_Click(object sender, RoutedEventArgs e)

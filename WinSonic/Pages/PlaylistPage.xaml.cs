@@ -37,11 +37,7 @@ namespace WinSonic.Pages
                 GridTableColumn.For<Playlist>("Owner", new GridLength(2, GridUnitType.Star), p => p.Owner),
                 GridTableColumn.For<Playlist>("Tracks", new GridLength(80, GridUnitType.Pixel), p => p.SongCount.ToString(), p => p.SongCount),
             ];
-            // The user's own playlists stand out.
-            // The map is refilled during a refresh, while the table may still be drawing the previous playlists.
-            PlaylistGridTable.Highlight = item => item is Playlist playlist
-                && playlistServerMap.TryGetValue(playlist, out var server)
-                && string.Equals(playlist.Owner, server.Username, StringComparison.OrdinalIgnoreCase);
+            PlaylistGridTable.EmptyText = "No playlists yet. Create one with \u201cAdd to Playlist\u201d in a song's menu.";
             roamingSettings.ServerSettings.ServerChanged += ServerSettings_ServerChanged;
         }
 
@@ -55,8 +51,7 @@ namespace WinSonic.Pages
             base.OnNavigatedTo(e);
             if (e.NavigationMode == NavigationMode.Back)
             {
-                await InitializeCollections();
-                RefreshGridTable();
+                await Refresh(); // A playlist may have been edited or deleted.
             }
         }
 
@@ -72,14 +67,11 @@ namespace WinSonic.Pages
 
         private async void Page_Loaded(object sender, RoutedEventArgs e)
         {
-            RefreshButton.IsEnabled = false;
             if (!initialized)
             {
-                await InitializeCollections();
-                RefreshGridTable();
+                await Refresh();
                 initialized = true;
             }
-            RefreshButton.IsEnabled = true;
         }
 
         private async void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -90,9 +82,28 @@ namespace WinSonic.Pages
         private async Task Refresh()
         {
             RefreshButton.IsEnabled = false;
-            await InitializeCollections();
-            RefreshGridTable();
-            RefreshButton.IsEnabled = true;
+            try
+            {
+                if (!roamingSettings.ServerSettings.ActiveServers.Any())
+                {
+                    playlists.Clear();
+                    RefreshGridTable();
+                    PlaylistGridTable.ShowMessage("No server is set up yet.", "Add a server", () => App.Current.Window?.OpenSettings());
+                    return;
+                }
+                PlaylistGridTable.ShowLoading();
+                await InitializeCollections();
+                RefreshGridTable();
+                PlaylistGridTable.ClearMessage();
+            }
+            catch (Exception ex)
+            {
+                PlaylistGridTable.ShowMessage(App.DescribeError(ex), "Retry", async () => await Refresh());
+            }
+            finally
+            {
+                RefreshButton.IsEnabled = true;
+            }
         }
 
         private async Task InitializeCollections()

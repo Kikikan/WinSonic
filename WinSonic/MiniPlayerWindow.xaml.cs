@@ -67,7 +67,6 @@ namespace WinSonic
             this.Activate();
             SetForegroundWindow(_hwnd);
 
-            MiniMediaPlayer.SetMediaPlayer(App.Current.Player.MediaPlayer);
         }
 
         private void Player_CurrentSongChanged(object? sender, Song? song)

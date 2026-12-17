@@ -1,3 +1,4 @@
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -7,7 +8,9 @@ using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.UI;
 
 // To learn more about WinUI, the WinUI project structure,
@@ -21,6 +24,23 @@ namespace WinSonic.Pages.Control
     /// </summary>
     public sealed record GridTableColumn(string Header, GridLength Width, Func<object, string?> Text, Func<object, object?>? SortKey = null)
     {
+        /// <summary>The column shows an icon: <see cref="Text"/> returns a glyph.</summary>
+        public bool IsIcon { get; init; }
+
+        /// <summary>
+        /// What the cell means, in words: its tooltip, and what screen readers announce for an icon (e.g. "Favourite").
+        /// Icons without a description are left out of the row's name.
+        /// </summary>
+        public Func<object, string?>? Description { get; init; }
+
+        /// <summary>Clicking the cell does this instead of the row's click (e.g. toggling a favourite).</summary>
+        public Action<object>? Click { get; init; }
+
+        /// <summary>Shows the cell faded, e.g. the outline heart of a song that isn't a favourite.</summary>
+        public Func<object, bool>? Dimmed { get; init; }
+
+        public bool Sortable { get; init; } = true;
+
         /// <summary>A column for items of type <typeparamref name="T"/>.</summary>
         public static GridTableColumn For<T>(string header, GridLength width, Func<T, string?> text, Func<T, object?>? sortKey = null) =>
             new(header, width, item => text((T)item), sortKey == null ? null : item => sortKey((T)item));
@@ -51,10 +71,27 @@ namespace WinSonic.Pages.Control
         }
 
         /// <summary>Whether clicking a header sorts by that column.</summary>
-        public bool CanReorder { get; set; } = true;
+        public bool CanSort { get; set; } = true;
 
-        /// <summary>Which items get the accent background, e.g. favourites or the playing song.</summary>
-        public Func<object, bool>? Highlight { get; set; }
+        /// <summary>Whether rows can be dragged into a new order; see <see cref="RowsReordered"/>.</summary>
+        public bool CanDragReorder
+        {
+            get => RowList.CanReorderItems;
+            set { RowList.CanDragItems = value; RowList.CanReorderItems = value; RowList.AllowDrop = value; }
+        }
+
+        /// <summary>Whether several rows can be selected, with Ctrl and Shift.</summary>
+        public bool AllowMultipleSelection
+        {
+            get => RowList.SelectionMode == ListViewSelectionMode.Extended;
+            set => RowList.SelectionMode = value ? ListViewSelectionMode.Extended : ListViewSelectionMode.Single;
+        }
+
+        /// <summary>The row of the item that is playing: shown in the accent colour.</summary>
+        public Func<object, bool>? IsCurrent { get; set; }
+
+        /// <summary>What to say when there are no rows, e.g. "This playlist is empty."</summary>
+        public string? EmptyText { get; set; }
 
         public object? SelectedItem
         {
@@ -62,20 +99,28 @@ namespace WinSonic.Pages.Control
             set => Select(value);
         }
 
+        public IReadOnlyList<object> SelectedItems => [.. RowList.SelectedItems];
+
         public delegate void RowEventHandler(object sender, RowEvent e);
-        public delegate CommandBarFlyout? RowRightTapEventHandler(object sender, RowEvent e);
+        public delegate FlyoutBase? RowRightTapEventHandler(object sender, RowEvent e);
 
         public event RowEventHandler? SelectionChanged;
         public event RowEventHandler? RowTapped;
         public event RowEventHandler? RowDoubleTapped;
+        /// <summary>A row was right-clicked; return its menu. <see cref="SelectedItems"/> holds the rows it is for.</summary>
         public event RowRightTapEventHandler? RowRightTapped;
+        /// <summary>The user dragged rows into a new order: all items, in that order.</summary>
+        public event EventHandler<IReadOnlyList<object>>? RowsReordered;
+        /// <summary>Delete was pressed with rows selected: the selected items.</summary>
+        public event EventHandler<IReadOnlyList<object>>? DeleteRequested;
 
-        private static readonly IGridTableRowBrush NormalRow = new NormalBrush();
-        private static readonly IGridTableRowBrush HighlightedRow = new AccentBrush();
         private int _orderByColumn = 0;
         private bool _ascending = true;
         private int _columnsVersion = 0;
         private object? _pendingSelection;
+        private bool _loading;
+        private string? _message;
+        private (string Label, Action Action)? _messageAction;
 
         public GridTable()
         {
@@ -96,24 +141,70 @@ namespace WinSonic.Pages.Control
             }
         }
 
-        /// <summary>Re-evaluates <see cref="Highlight"/> for the rows on screen.</summary>
-        public void RefreshHighlights()
+        /// <summary>Redraws the rows on screen, e.g. after a different song started playing.</summary>
+        public void RefreshRows()
         {
             foreach (var item in RowList.Items)
             {
                 if (RowList.ContainerFromItem(item) is ListViewItem container)
                 {
-                    container.Background = (Highlight?.Invoke(item) == true ? HighlightedRow : NormalRow).Fill;
+                    Draw(container, item);
                 }
             }
         }
+
+        public void ScrollTo(object item) => RowList.ScrollIntoView(item, ScrollIntoViewAlignment.Leading);
+
+        /// <summary>Shows a spinner, with optional text such as "Loading songs… 1,500", instead of the rows.</summary>
+        public void ShowLoading(string? text = null)
+        {
+            _loading = true;
+            _message = text;
+            _messageAction = null;
+            UpdateMessage();
+        }
+
+        /// <summary>Shows a message instead of the rows, e.g. an error, with an optional button such as "Retry".</summary>
+        public void ShowMessage(string text, string? actionLabel = null, Action? action = null)
+        {
+            _loading = false;
+            _message = text;
+            _messageAction = actionLabel != null && action != null ? (actionLabel, action) : null;
+            UpdateMessage();
+        }
+
+        /// <summary>Shows the rows again (or <see cref="EmptyText"/> if there are none).</summary>
+        public void ClearMessage()
+        {
+            _loading = false;
+            _message = null;
+            _messageAction = null;
+            UpdateMessage();
+        }
+
+        private void UpdateMessage()
+        {
+            bool empty = RowList.Items.Count == 0;
+            string? text = _message ?? (empty && !_loading ? EmptyText : null);
+            bool show = _loading || text != null;
+            MessagePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            RowList.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            LoadingRing.IsActive = _loading;
+            LoadingRing.Visibility = _loading ? Visibility.Visible : Visibility.Collapsed;
+            MessageText.Text = text ?? "";
+            MessageText.Visibility = text != null ? Visibility.Visible : Visibility.Collapsed;
+            MessageButton.Content = _messageAction?.Label;
+            MessageButton.Visibility = _messageAction != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void MessageButton_Click(object sender, RoutedEventArgs e) => _messageAction?.Action();
 
         private void ShowItems()
         {
             var selected = SelectedItem;
             BuildHeaders();
             var items = ItemsSource?.Cast<object>() ?? [];
-            if (CanReorder && _orderByColumn < Columns.Count)
+            if (CanSort && _orderByColumn >= 0 && _orderByColumn < Columns.Count && Columns[_orderByColumn].Sortable)
             {
                 var column = Columns[_orderByColumn];
                 var key = column.SortKey ?? column.Text;
@@ -121,8 +212,10 @@ namespace WinSonic.Pages.Control
                     ? items.OrderBy(key, SortComparer.Instance)
                     : items.OrderByDescending(key, SortComparer.Instance);
             }
-            RowList.ItemsSource = items.ToList();
+            // An ObservableCollection, so the ListView can move rows when they are dragged.
+            RowList.ItemsSource = new ObservableCollection<object>(items);
             Select(selected);
+            UpdateMessage();
         }
 
         private void Select(object? item)
@@ -133,7 +226,7 @@ namespace WinSonic.Pages.Control
                 RowList.SelectedItem = null;
                 return;
             }
-            if (RowList.ItemsSource is not List<object> shown || !shown.Contains(item))
+            if (!RowList.Items.Contains(item))
             {
                 // Not shown yet: selected once ItemsSource contains it.
                 _pendingSelection = item;
@@ -146,50 +239,56 @@ namespace WinSonic.Pages.Control
 
         private void BuildHeaders()
         {
+            if (CanSort && (_orderByColumn < 0 || _orderByColumn >= Columns.Count || !Columns[_orderByColumn].Sortable))
+            {
+                _orderByColumn = Columns.ToList().FindIndex(c => c.Sortable);
+            }
             HeaderGrid.Children.Clear();
             HeaderGrid.ColumnDefinitions.Clear();
             for (int i = 0; i < Columns.Count; i++)
             {
-                HeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = Columns[i].Width });
-                var header = new StackPanel { Orientation = Orientation.Horizontal, Tag = i, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-                header.Children.Add(new TextBlock { Text = Columns[i].Header, Padding = new Thickness(10) });
-                header.PointerEntered += OnHeaderHover;
-                header.PointerExited += OnHeaderHoverExit;
-                header.Tapped += OnHeaderTap;
-                if (i == _orderByColumn && CanReorder)
+                var column = Columns[i];
+                HeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = column.Width });
+                var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                label.Children.Add(new TextBlock { Text = column.Header });
+                if (CanSort && i == _orderByColumn)
                 {
-                    header.Children.Add(new FontIcon { Glyph = _ascending ? "" : "" });
+                    label.Children.Add(new FontIcon { Glyph = _ascending ? "" : "", FontSize = 12 });
+                }
+                FrameworkElement header;
+                if (CanSort && column.Sortable)
+                {
+                    // A button, so headers can be reached with Tab, sorted with Enter, and are announced by screen readers.
+                    var button = new Button
+                    {
+                        Content = label,
+                        Tag = i,
+                        Padding = new Thickness(10),
+                        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                        BorderThickness = new Thickness(0),
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        HorizontalContentAlignment = HorizontalAlignment.Left,
+                    };
+                    AutomationProperties.SetName(button, i == _orderByColumn
+                        ? $"{column.Header}, sorted {(_ascending ? "ascending" : "descending")}"
+                        : $"Sort by {column.Header}");
+                    button.Click += OnHeaderClick;
+                    header = button;
+                }
+                else
+                {
+                    label.Margin = new Thickness(10);
+                    header = label;
                 }
                 Grid.SetColumn(header, i);
                 HeaderGrid.Children.Add(header);
             }
         }
 
-        private void OnHeaderHover(object sender, PointerRoutedEventArgs e)
+        private void OnHeaderClick(object sender, RoutedEventArgs e)
         {
-            if (sender is StackPanel header && CanReorder && (int)header.Tag != _orderByColumn && header.Children.Count == 1)
+            if (sender is Button { Tag: int column })
             {
-                header.Children.Add(new FontIcon
-                {
-                    Glyph = "",
-                    Foreground = new SolidColorBrush(Color.FromArgb(100, 100, 100, 100))
-                });
-            }
-        }
-
-        private void OnHeaderHoverExit(object sender, PointerRoutedEventArgs e)
-        {
-            if (sender is StackPanel header && (int)header.Tag != _orderByColumn && header.Children.Count > 1)
-            {
-                header.Children.RemoveAt(1);
-            }
-        }
-
-        private void OnHeaderTap(object sender, TappedRoutedEventArgs e)
-        {
-            if (sender is StackPanel header && CanReorder)
-            {
-                int column = (int)header.Tag;
                 _ascending = column != _orderByColumn || !_ascending;
                 _orderByColumn = column;
                 ShowItems();
@@ -204,8 +303,11 @@ namespace WinSonic.Pages.Control
             }
         }
 
+        private static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
+
         private void Draw(ListViewItem container, object item)
         {
+            bool current = IsCurrent?.Invoke(item) == true;
             if (container.ContentTemplateRoot is Grid grid)
             {
                 if (grid.Tag is not int version || version != _columnsVersion)
@@ -217,10 +319,17 @@ namespace WinSonic.Pages.Control
                         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = Columns[j].Width });
                         var text = new TextBlock
                         {
+                            Tag = j,
                             Padding = new Thickness(10, 8, 10, 8),
                             TextTrimming = TextTrimming.CharacterEllipsis,
                             VerticalAlignment = VerticalAlignment.Center,
                         };
+                        if (Columns[j].IsIcon)
+                        {
+                            text.FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"];
+                            text.HorizontalAlignment = HorizontalAlignment.Center;
+                            text.Padding = new Thickness(4, 8, 4, 8);
+                        }
                         Grid.SetColumn(text, j);
                         grid.Children.Add(text);
                     }
@@ -228,39 +337,68 @@ namespace WinSonic.Pages.Control
                 }
                 for (int j = 0; j < Columns.Count; j++)
                 {
-                    ((TextBlock)grid.Children[j]).Text = Columns[j].Text(item);
+                    var column = Columns[j];
+                    var cell = (TextBlock)grid.Children[j];
+                    cell.Text = column.Text(item);
+                    cell.FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal;
+                    if (current)
+                    {
+                        cell.Foreground = Resource("AccentTextFillColorPrimaryBrush");
+                    }
+                    else if (column.Dimmed?.Invoke(item) == true)
+                    {
+                        cell.Foreground = Resource("TextFillColorTertiaryBrush");
+                    }
+                    else
+                    {
+                        cell.ClearValue(TextBlock.ForegroundProperty);
+                    }
+                    ToolTipService.SetToolTip(cell, column.Description?.Invoke(item));
                 }
             }
 
-            container.Background = (Highlight?.Invoke(item) == true ? HighlightedRow : NormalRow).Fill;
-            // What screen readers announce for the row (and how UI tests find it), e.g. "Song title, Artist, Album, 3:05".
-            AutomationProperties.SetName(container, string.Join(", ", Columns
-                .Select(c => c.Text(item))
-                .Where(text => !string.IsNullOrEmpty(text))));
+            // What screen readers announce for the row (and how UI tests find it), e.g. "Song title, Artist, Album, 3:05",
+            // followed by what the icons mean, e.g. "Now playing, Favourite".
+            var texts = Columns.Where(c => !c.IsIcon).Select(c => c.Text(item));
+            var icons = Columns.Where(c => c.IsIcon && c.Description != null).Select(c => c.Description!(item));
+            AutomationProperties.SetName(container, string.Join(", ", texts.Concat(icons).Where(t => !string.IsNullOrEmpty(t))));
         }
 
-        /// <summary>The item of the row under the element that raised an input event.</summary>
-        private object? ItemFromSource(object source)
+        /// <summary>The row container under the element that raised an input event.</summary>
+        private static ListViewItem? ContainerFromSource(object source)
         {
             var element = source as DependencyObject;
             while (element != null && element is not ListViewItem)
             {
                 element = VisualTreeHelper.GetParent(element);
             }
-            return element is ListViewItem container ? RowList.ItemFromContainer(container) : null;
+            return element as ListViewItem;
         }
+
+        /// <summary>The clickable column (e.g. the heart) under the element that raised an input event, if any.</summary>
+        private GridTableColumn? ClickableColumnFromSource(object source) =>
+            source is TextBlock { Tag: int j } && j < Columns.Count && Columns[j].Click != null ? Columns[j] : null;
 
         private void RowList_Tapped(object sender, TappedRoutedEventArgs e)
         {
-            if (ItemFromSource(e.OriginalSource) is object item)
+            if (ContainerFromSource(e.OriginalSource) is not ListViewItem container
+                || RowList.ItemFromContainer(container) is not object item)
             {
-                RowTapped?.Invoke(this, new RowEvent(item));
+                return;
             }
+            if (ClickableColumnFromSource(e.OriginalSource) is GridTableColumn column)
+            {
+                column.Click!(item);
+                return;
+            }
+            RowTapped?.Invoke(this, new RowEvent(item));
         }
 
         private void RowList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
-            if (ItemFromSource(e.OriginalSource) is object item)
+            if (ClickableColumnFromSource(e.OriginalSource) == null
+                && ContainerFromSource(e.OriginalSource) is ListViewItem container
+                && RowList.ItemFromContainer(container) is object item)
             {
                 RowDoubleTapped?.Invoke(this, new RowEvent(item));
             }
@@ -268,17 +406,31 @@ namespace WinSonic.Pages.Control
 
         private void RowList_RightTapped(object sender, RightTappedRoutedEventArgs e)
         {
-            if (ItemFromSource(e.OriginalSource) is object item && RowList.ContainerFromItem(item) is ListViewItem container)
+            if (ContainerFromSource(e.OriginalSource) is not ListViewItem container
+                || RowList.ItemFromContainer(container) is not object item)
             {
-                RowList.SelectedItem = item;
-                var flyout = RowRightTapped?.Invoke(this, new RowEvent(item));
-                flyout?.ShowAt(container, new FlyoutShowOptions
-                {
-                    ShowMode = FlyoutShowMode.TransientWithDismissOnPointerMoveAway,
-                    Position = e.GetPosition(container),
-                    Placement = FlyoutPlacementMode.RightEdgeAlignedTop
-                });
+                return;
             }
+            // Right-clicking one of several selected rows acts on all of them; any other row acts on its own.
+            if (!container.IsSelected)
+            {
+                if (AllowMultipleSelection)
+                {
+                    RowList.SelectedItems.Clear();
+                    RowList.SelectedItems.Add(item);
+                }
+                else
+                {
+                    // SelectedItems can't be changed in single selection mode.
+                    RowList.SelectedItem = item;
+                }
+            }
+            var flyout = RowRightTapped?.Invoke(this, new RowEvent(item));
+            flyout?.ShowAt(container, new FlyoutShowOptions
+            {
+                ShowMode = FlyoutShowMode.Standard,
+                Position = e.GetPosition(container),
+            });
         }
 
         private void RowList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -289,11 +441,28 @@ namespace WinSonic.Pages.Control
             }
         }
 
+        private void RowList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+        {
+            if (args.DropResult == DataPackageOperation.Move)
+            {
+                RowsReordered?.Invoke(this, [.. RowList.Items]);
+            }
+        }
+
         private void RowList_KeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (!e.Handled && e.Key == Windows.System.VirtualKey.Enter && RowList.SelectedItem is object item)
+            if (e.Handled)
+            {
+                return;
+            }
+            if (e.Key == Windows.System.VirtualKey.Enter && RowList.SelectedItem is object item)
             {
                 RowDoubleTapped?.Invoke(this, new RowEvent(item));
+                e.Handled = true;
+            }
+            else if (e.Key == Windows.System.VirtualKey.Delete && DeleteRequested != null && RowList.SelectedItems.Count > 0)
+            {
+                DeleteRequested.Invoke(this, SelectedItems);
                 e.Handled = true;
             }
         }
@@ -319,29 +488,5 @@ namespace WinSonic.Pages.Control
     public sealed class RowEvent(object item)
     {
         public object Item { get; } = item;
-    }
-
-    public interface IGridTableRowBrush
-    {
-        Brush Fill { get; }
-    }
-
-    public sealed class NormalBrush : IGridTableRowBrush
-    {
-        public Brush Fill { get; } = (Brush)Application.Current.Resources["SubtleFillColorTransparentBrush"];
-    }
-
-    public sealed class AccentBrush : IGridTableRowBrush
-    {
-        public Brush Fill { get => new SolidColorBrush((Color)(GetAppTheme() == ElementTheme.Dark ? Application.Current.Resources["SystemAccentColorDark2"] : Application.Current.Resources["SystemAccentColorLight1"])); }
-
-        private static ElementTheme GetAppTheme()
-        {
-            if (Application.Current is App app && app.Window?.Content is FrameworkElement rootElement)
-            {
-                return rootElement.ActualTheme;
-            }
-            return ElementTheme.Default;
-        }
     }
 }

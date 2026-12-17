@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -128,10 +129,10 @@ namespace WinSonic.Pages
             }
         }
 
-        private async Task<CommandBarFlyout> ArtistControl_RightTappedPicture(int index, InfoWithPicture picture)
+        private FlyoutBase ArtistControl_RightTappedPicture(int index, InfoWithPicture picture)
         {
-
-            return SongCollectionCommandBarFlyout.Create(artists[index], artists[index], await SubsonicApiHelper.GetSongs(artists[index]), this, picture);
+            var artist = artists[index];
+            return SongCollectionMenu.Create(artist, artist, () => SubsonicApiHelper.GetSongs(artist), this, picture);
         }
 
         private async void SearchResultsFilterCheckBox_Click(object sender, RoutedEventArgs e)

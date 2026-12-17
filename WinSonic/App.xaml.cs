@@ -45,8 +45,19 @@ namespace WinSonic
             // Most handlers are async void, so a server or network error would otherwise close the app.
             e.Handled = true;
             Debug.WriteLine(e.Exception);
-            ShowError("Something went wrong", e.Exception);
+            if (IsConnectionError(e.Exception) && Window != null)
+            {
+                // The server being down or slow is expected now and then: say so without blocking the window.
+                Window.DispatcherQueue.TryEnqueue(() => Window.ShowNotice(DescribeError(e.Exception)));
+            }
+            else
+            {
+                ShowError("Something went wrong", e.Exception);
+            }
         }
+
+        private static bool IsConnectionError(Exception exception) =>
+            exception is SubsonicApiException or TaskCanceledException or HttpRequestException;
 
         private bool errorDialogOpen = false;
 
@@ -81,7 +92,8 @@ namespace WinSonic
             });
         }
 
-        private static string DescribeError(Exception exception) => exception switch
+        /// <summary>An error in words for the user, e.g. "Could not reach the server: …".</summary>
+        public static string DescribeError(Exception exception) => exception switch
         {
             SubsonicApiException ex => $"The server returned an error: {ex.Message}",
             TaskCanceledException => "The server did not respond in time.",

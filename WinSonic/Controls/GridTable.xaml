@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <UserControl
     x:Class="WinSonic.Pages.Control.GridTable"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -19,6 +19,7 @@
                   SelectionMode="Single"
                   ContainerContentChanging="RowList_ContainerContentChanging"
                   SelectionChanged="RowList_SelectionChanged"
+                  DragItemsCompleted="RowList_DragItemsCompleted"
                   KeyDown="RowList_KeyDown">
             <ListView.ItemTemplate>
                 <DataTemplate>
@@ -34,5 +35,13 @@
                 </Style>
             </ListView.ItemContainerStyle>
         </ListView>
+        <!-- Shown instead of rows: while loading, when there is nothing to show, or when loading failed. -->
+        <StackPanel x:Name="MessagePanel" Grid.Row="1" Visibility="Collapsed" Spacing="12" MaxWidth="420"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ProgressRing x:Name="LoadingRing" IsActive="False" Visibility="Collapsed" Width="40" Height="40"/>
+            <TextBlock x:Name="MessageText" TextWrapping="Wrap" TextAlignment="Center"
+                       Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Button x:Name="MessageButton" Visibility="Collapsed" HorizontalAlignment="Center" Click="MessageButton_Click"/>
+        </StackPanel>
     </Grid>
 </UserControl>

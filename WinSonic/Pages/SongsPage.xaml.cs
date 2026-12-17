@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -28,14 +30,8 @@ public sealed partial class SongsPage : Page
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Enabled;
-        GridTable.Columns = [
-            SongColumns.Title(4),
-            SongColumns.Artist(2),
-            SongColumns.Album(3),
-            SongColumns.Time(),
-        ];
-        GridTable.Highlight = item => ((Song)item).IsFavourite;
-        ViewModel.SongChanged += (_, song) => GridTable.Refresh(song);
+        SongTable.Setup(GridTable, ViewModel, SongTable.Title(4), SongTable.Artist(2), SongTable.Album(3));
+        UpdateEmptyText();
         roamingSettings.ServerSettings.ServerChanged += ServerSettings_ServerChanged;
     }
 
@@ -51,20 +47,18 @@ public sealed partial class SongsPage : Page
         initialized = true;
     }
 
-    private CommandBarFlyout GridTable_RowRightTapped(object sender, Control.RowEvent e)
+    private FlyoutBase GridTable_RowRightTapped(object sender, Control.RowEvent e)
     {
-        return SongCommandBarFlyout.Create(ViewModel, (Song)e.Item, this);
+        return SongMenu.Create(ViewModel, (Song)e.Item, this);
     }
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        RefreshButton.IsEnabled = false;
         if (!initialized)
         {
             await RefreshSongs();
             initialized = true;
         }
-        RefreshButton.IsEnabled = true;
         if (id != null)
         {
             SelectSong(id);
@@ -84,13 +78,43 @@ public sealed partial class SongsPage : Page
     private async Task RefreshSongs()
     {
         RefreshButton.IsEnabled = false;
-        List<Song> songs = [];
-        foreach (var server in roamingSettings.ServerSettings.ActiveServers)
+        try
         {
-            songs.AddRange(await SubsonicApiHelper.GetAllSongs(server));
+            var servers = roamingSettings.ServerSettings.ActiveServers.ToList();
+            if (servers.Count == 0)
+            {
+                ViewModel.Load([]);
+                GridTable.ShowMessage("No server is set up yet.", "Add a server", () => App.Current.Window?.OpenSettings());
+                return;
+            }
+            GridTable.ShowLoading("Loading songs…");
+            List<Song> songs = [];
+            bool loading = true;
+            foreach (var server in servers)
+            {
+                int before = songs.Count;
+                // Progress reports arrive later, posted to the UI thread: ignore any that come after loading finished.
+                var progress = new Progress<int>(loaded =>
+                {
+                    if (loading)
+                    {
+                        GridTable.ShowLoading($"Loading songs… {before + loaded:N0}");
+                    }
+                });
+                songs.AddRange(await SubsonicApiHelper.GetAllSongs(server, progress: progress));
+            }
+            loading = false;
+            ViewModel.Load(songs);
+            GridTable.ClearMessage();
         }
-        ViewModel.Load(songs);
-        RefreshButton.IsEnabled = true;
+        catch (Exception ex)
+        {
+            GridTable.ShowMessage(App.DescribeError(ex), "Retry", async () => await RefreshSongs());
+        }
+        finally
+        {
+            RefreshButton.IsEnabled = true;
+        }
     }
 
     /// <summary>Selects a song (e.g. a search result), showing all songs if the filter hides it.</summary>
@@ -98,11 +122,20 @@ public sealed partial class SongsPage : Page
     {
         ViewModel.FavouritesOnly = false;
         FavouritesFilterCheckBox.IsChecked = false;
+        UpdateEmptyText();
         GridTable.SelectedItem = ViewModel.Songs.FirstOrDefault(song => song.Id == id);
     }
 
     private void FavouritesFilterCheckBox_Click(object sender, RoutedEventArgs e)
     {
+        UpdateEmptyText();
         ViewModel.FavouritesOnly = FavouritesFilterCheckBox.IsChecked;
+    }
+
+    private void UpdateEmptyText()
+    {
+        GridTable.EmptyText = FavouritesFilterCheckBox.IsChecked
+            ? "No favourite songs yet. Click the heart next to a song to add it."
+            : "There are no songs on your servers.";
     }
 }

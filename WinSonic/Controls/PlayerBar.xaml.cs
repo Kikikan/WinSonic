@@ -1,0 +1,249 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Input;
+using System;
+using Windows.Media.Playback;
+using WinSonic.Model.Api;
+using WinSonic.Player;
+using WinSonic.ViewModels;
+
+namespace WinSonic.Controls
+{
+    /// <summary>
+    /// Playback controls for music: previous, play/pause, next, shuffle, repeat, a seek bar with times, the playing
+    /// song's heart and the volume. <see cref="Compact"/> leaves out all but the transport and seek bar.
+    /// </summary>
+    public sealed partial class PlayerBar : UserControl
+    {
+        private readonly PlayerService player = App.Current.Player;
+        // Moves the seek bar along while the bar is shown; the player's own position events come from another thread
+        // many times a second.
+        private readonly DispatcherTimer positionTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+        // One seek per click, drag or burst of key presses; see SeekGesture.
+        private readonly SeekGesture seekGesture = new();
+        // Seeks for key presses, once they stop coming.
+        private readonly DispatcherTimer keySeekTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+        // After a seek the player reports the old position for a moment: keep showing the new one meanwhile.
+        private DateTime showSeekTargetUntil;
+        // Set while the code moves a slider, so that isn't taken for the user moving it.
+        private bool updating;
+
+        public PlayerBar()
+        {
+            InitializeComponent();
+            positionTimer.Tick += (_, _) => UpdatePosition();
+            SeekSlider.ThumbToolTipValueConverter = new TimeConverter();
+            // The slider handles pointer input itself, so these only run with handledEventsToo.
+            SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => seekGesture.PointerPressed()), true);
+            SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => seekGesture.PointerReleased(SeekSlider.Value)), true);
+            SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => seekGesture.PointerReleased(SeekSlider.Value)), true);
+            keySeekTimer.Tick += (_, _) => { keySeekTimer.Stop(); seekGesture.Flush(); };
+            seekGesture.Seek += seconds =>
+            {
+                player.Position = TimeSpan.FromSeconds(seconds);
+                showSeekTargetUntil = DateTime.UtcNow.AddMilliseconds(700);
+            };
+        }
+
+        /// <summary>Only the transport buttons and the seek bar, for small windows such as the mini player.</summary>
+        public bool Compact
+        {
+            get => SidePanel.Visibility == Visibility.Collapsed;
+            set
+            {
+                SidePanel.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+                ShuffleButton.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+
+        private void PlayerBar_Loaded(object sender, RoutedEventArgs e)
+        {
+            // Unsubscribe first: Loaded can come twice without Unloaded in between.
+            Unsubscribe();
+            player.IsPlayingChanged += Player_IsPlayingChanged;
+            player.CurrentSongChanged += Player_CurrentSongChanged;
+            player.QueueChanged += Player_QueueChanged;
+            player.RepeatModeChanged += Player_RepeatModeChanged;
+            player.MediaPlayer.VolumeChanged += MediaPlayer_VolumeChanged;
+            player.MediaPlayer.IsMutedChanged += MediaPlayer_VolumeChanged;
+            Favourites.Changed += Favourites_Changed;
+            UpdateAll();
+            positionTimer.Start();
+        }
+
+        private void PlayerBar_Unloaded(object sender, RoutedEventArgs e)
+        {
+            Unsubscribe();
+            positionTimer.Stop();
+            keySeekTimer.Stop();
+        }
+
+        private void Unsubscribe()
+        {
+            player.IsPlayingChanged -= Player_IsPlayingChanged;
+            player.CurrentSongChanged -= Player_CurrentSongChanged;
+            player.QueueChanged -= Player_QueueChanged;
+            player.RepeatModeChanged -= Player_RepeatModeChanged;
+            player.MediaPlayer.VolumeChanged -= MediaPlayer_VolumeChanged;
+            player.MediaPlayer.IsMutedChanged -= MediaPlayer_VolumeChanged;
+            Favourites.Changed -= Favourites_Changed;
+        }
+
+        private void Player_IsPlayingChanged(object? sender, EventArgs e) => UpdatePlayPause();
+        private void Player_CurrentSongChanged(object? sender, Song? e) => UpdateAll();
+        private void Player_QueueChanged(object? sender, EventArgs e) => UpdateButtons();
+        private void Player_RepeatModeChanged(object? sender, EventArgs e) => UpdateRepeat();
+        private void Favourites_Changed(object? sender, FavouriteChange e) => UpdateFavourite();
+        // From a background thread.
+        private void MediaPlayer_VolumeChanged(MediaPlayer sender, object args) => DispatcherQueue.TryEnqueue(UpdateVolume);
+
+        private void UpdateAll()
+        {
+            UpdatePlayPause();
+            UpdateButtons();
+            UpdateRepeat();
+            UpdateFavourite();
+            UpdateVolume();
+            UpdatePosition();
+        }
+
+        private void UpdatePlayPause()
+        {
+            bool playing = player.IsPlaying;
+            PlayPauseIcon.Glyph = playing ? "" : "";
+            string name = playing ? "Pause" : "Play";
+            AutomationProperties.SetName(PlayPauseButton, name);
+            ToolTipService.SetToolTip(PlayPauseButton, $"{name} (Space)");
+        }
+
+        private void UpdateButtons()
+        {
+            bool hasQueue = player.Queue.Count > 0;
+            PlayPauseButton.IsEnabled = hasQueue;
+            PreviousButton.IsEnabled = player.CurrentSong != null;
+            NextButton.IsEnabled = player.CurrentSong != null;
+            ShuffleButton.IsEnabled = hasQueue;
+            SeekSlider.IsEnabled = player.CurrentSong != null;
+        }
+
+        private void UpdateRepeat()
+        {
+            var (glyph, text) = player.RepeatMode switch
+            {
+                RepeatMode.ALL => ("", "Repeat: all"),
+                RepeatMode.ONE => ("", "Repeat: one"),
+                _ => ("", "Repeat: off"),
+            };
+            RepeatIcon.Glyph = glyph;
+            RepeatButton.IsChecked = player.RepeatMode != RepeatMode.OFF;
+            AutomationProperties.SetName(RepeatButton, text);
+            ToolTipService.SetToolTip(RepeatButton, text);
+        }
+
+        private void UpdateFavourite()
+        {
+            var song = player.CurrentSong;
+            FavouriteButton.IsEnabled = song != null;
+            bool favourite = song?.IsFavourite == true;
+            FavouriteIcon.Glyph = favourite ? "" : "";
+            string name = favourite ? "Remove from Favourites" : "Add to Favourites";
+            AutomationProperties.SetName(FavouriteButton, name);
+            ToolTipService.SetToolTip(FavouriteButton, $"{name} (Ctrl+L)");
+        }
+
+        private void UpdateVolume()
+        {
+            var media = player.MediaPlayer;
+            updating = true;
+            VolumeSlider.Value = Math.Round(media.Volume * 100);
+            updating = false;
+            VolumeIcon.Glyph = media.IsMuted ? "" : media.Volume switch
+            {
+                0 => "",
+                < 0.34 => "",
+                < 0.67 => "",
+                _ => "",
+            };
+            AutomationProperties.SetName(MuteButton, media.IsMuted ? "Unmute" : "Mute");
+            ToolTipService.SetToolTip(MuteButton, media.IsMuted ? "Unmute" : "Mute");
+        }
+
+        private void UpdatePosition()
+        {
+            var duration = player.Duration;
+            DurationText.Text = Format(duration);
+            if (seekGesture.IsActive || DateTime.UtcNow < showSeekTargetUntil)
+            {
+                return; // Show where the user is going, not where the song is.
+            }
+            var position = player.CurrentSong == null ? TimeSpan.Zero : player.Position;
+            updating = true;
+            SeekSlider.Maximum = Math.Max(1, duration.TotalSeconds);
+            SeekSlider.Value = Math.Min(position.TotalSeconds, SeekSlider.Maximum);
+            updating = false;
+            ElapsedText.Text = Format(position);
+        }
+
+        private void SeekSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+        {
+            if (updating)
+            {
+                return;
+            }
+            ElapsedText.Text = Format(TimeSpan.FromSeconds(e.NewValue));
+            seekGesture.ValueChanged(e.NewValue);
+            keySeekTimer.Stop();
+            keySeekTimer.Start();
+        }
+
+        private void VolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+        {
+            if (!updating)
+            {
+                player.MediaPlayer.Volume = e.NewValue / 100;
+                player.MediaPlayer.IsMuted = false;
+            }
+        }
+
+        private void PlayPauseButton_Click(object sender, RoutedEventArgs e) => player.TogglePlayPause();
+        private void PreviousButton_Click(object sender, RoutedEventArgs e) => player.Previous();
+        private void NextButton_Click(object sender, RoutedEventArgs e) => player.Next();
+        private void ShuffleButton_Click(object sender, RoutedEventArgs e) => player.ShuffleUpcoming();
+        private void MuteButton_Click(object sender, RoutedEventArgs e) => player.MediaPlayer.IsMuted = !player.MediaPlayer.IsMuted;
+
+        private void RepeatButton_Click(object sender, RoutedEventArgs e)
+        {
+            player.RepeatMode = player.RepeatMode switch
+            {
+                RepeatMode.OFF => RepeatMode.ALL,
+                RepeatMode.ALL => RepeatMode.ONE,
+                _ => RepeatMode.OFF,
+            };
+            UpdateRepeat(); // The toggle button flipped itself; show the mode instead.
+        }
+
+        private async void FavouriteButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (player.CurrentSong is Song song)
+            {
+                await Favourites.Toggle(song);
+            }
+        }
+
+        /// <summary>A position or length as people read it, e.g. 3:05 or 1:15:00.</summary>
+        public static string Format(TimeSpan time) => SongListViewModel.FormatDuration((int)Math.Max(0, time.TotalSeconds));
+
+        /// <summary>Shows the seek bar's tooltip as a time instead of a number of seconds.</summary>
+        private sealed class TimeConverter : IValueConverter
+        {
+            public object Convert(object value, Type targetType, object parameter, string language) =>
+                Format(TimeSpan.FromSeconds(value is double seconds ? seconds : 0));
+
+            public object ConvertBack(object value, Type targetType, object parameter, string language) =>
+                throw new NotSupportedException();
+        }
+    }
+}

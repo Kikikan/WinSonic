@@ -15,27 +15,36 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="auto"/>
+            <RowDefinition Height="auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <CommandBar Grid.Row="0" OverflowButtonVisibility="Collapsed">
-            <AppBarToggleButton x:Name="RepeatButton" Click="RepeatButton_Click" ToolTipService.ToolTip="Repeat" IsChecked="{x:Bind RepeatChecked, Mode=OneWay}">
-                <AppBarToggleButton.Icon>
-                    <FontIcon Glyph="{x:Bind RepeatGlyph, Mode=OneWay}" />
-                </AppBarToggleButton.Icon>
-            </AppBarToggleButton>
-            <AppBarButton x:Name="ClearButton" Click="ClearButton_Click" ToolTipService.ToolTip="Clear">
+        <CommandBar Grid.Row="0" OverflowButtonVisibility="Collapsed" DefaultLabelPosition="Right">
+            <AppBarButton x:Name="ShuffleButton" Label="Shuffle" Click="ShuffleButton_Click"
+                          ToolTipService.ToolTip="Shuffle the songs after the one playing">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE8B1;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton x:Name="ClearButton" Label="Clear" Click="ClearButton_Click" ToolTipService.ToolTip="Clear the queue">
                 <AppBarButton.Icon>
                     <FontIcon Glyph="&#xE894;" />
                 </AppBarButton.Icon>
             </AppBarButton>
-            <!--<AppBarButton x:Name="ShuffleButton" Click="ShuffleButton_Click" ToolTipService.ToolTip="Shuffle" IsEnabled="False">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE8B1;" />
-                </AppBarButton.Icon>
-            </AppBarButton>-->
         </CommandBar>
 
-        <control:GridTable x:Name="QueueGridTable" Grid.Row="1" CanReorder="false"  RowRightTapped="QueueGridTable_RowRightTapped" RowTapped="QueueGridTable_RowTapped"/>
+        <InfoBar x:Name="UndoInfoBar" Grid.Row="1" IsOpen="False" Severity="Informational" Message="Queue cleared.">
+            <InfoBar.ActionButton>
+                <Button Content="Undo" Click="UndoButton_Click"/>
+            </InfoBar.ActionButton>
+        </InfoBar>
+
+        <!-- Drag rows to reorder; Ctrl/Shift-click to select several; Delete removes the selected songs. -->
+        <control:GridTable x:Name="QueueGridTable" Grid.Row="2" CanSort="False" CanDragReorder="True" AllowMultipleSelection="True"
+                           EmptyText="The queue is empty. Play something from your library, or add songs with &#x201C;Add to Queue&#x201D;."
+                           RowRightTapped="QueueGridTable_RowRightTapped"
+                           RowDoubleTapped="QueueGridTable_RowDoubleTapped"
+                           RowsReordered="QueueGridTable_RowsReordered"
+                           DeleteRequested="QueueGridTable_DeleteRequested"/>
     </Grid>
 </Page>

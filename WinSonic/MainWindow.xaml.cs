@@ -63,9 +63,64 @@ namespace WinSonic
             ExitApplicationCommand = new RelayCommand(ExitApplication);
             DoubleClickCommand = new RelayCommand(DoubleClick);
 
-            MediaPlayerElement.SetMediaPlayer(App.Current.Player.MediaPlayer);
             App.Current.Player.CurrentSongChanged += Player_CurrentSongChanged;
+            noticeTimer.Tick += (_, _) => { noticeTimer.Stop(); NoticeInfoBar.IsOpen = false; };
+            // Preview: the shortcuts work wherever the focus is, even in a list that would use the key itself.
+            MainGrid.PreviewKeyDown += MainGrid_PreviewKeyDown;
             AppWindow.Resize(new Windows.Graphics.SizeInt32(975, 900));
+        }
+
+        private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(8) };
+
+        /// <summary>Shows a problem without blocking the window, e.g. "Could not reach the server". It closes by itself.</summary>
+        public void ShowNotice(string message)
+        {
+            NoticeInfoBar.Message = message;
+            NoticeInfoBar.IsOpen = true;
+            noticeTimer.Stop();
+            noticeTimer.Start();
+        }
+
+        public void OpenSettings()
+        {
+            MainNav.SelectedItem = MainNav.SettingsItem;
+            NavView_Navigate(MainNav, typeof(SettingsPage), new EntranceNavigationTransitionInfo());
+        }
+
+        /// <summary>
+        /// Space: play/pause. Ctrl+Left/Right: previous/next song. Ctrl+F: search. Ctrl+L: favourite the playing song.
+        /// Keys that text boxes and buttons use themselves are left to them.
+        /// </summary>
+        private async void MainGrid_PreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+        {
+            var player = App.Current.Player;
+            bool ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            var focused = Content.XamlRoot is XamlRoot root ? Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) : null;
+            bool typing = focused is TextBox or PasswordBox or RichEditBox or AutoSuggestBox;
+            switch (e.Key)
+            {
+                case Windows.System.VirtualKey.Space when !ctrl && !typing
+                    && focused is not (Microsoft.UI.Xaml.Controls.Primitives.ButtonBase or ToggleSwitch or ComboBox or MenuFlyoutItem):
+                    player.TogglePlayPause();
+                    break;
+                case Windows.System.VirtualKey.Right when ctrl && !typing:
+                    player.Next();
+                    break;
+                case Windows.System.VirtualKey.Left when ctrl && !typing:
+                    player.Previous();
+                    break;
+                case Windows.System.VirtualKey.F when ctrl:
+                    SearchBox.Focus(FocusState.Keyboard);
+                    break;
+                case Windows.System.VirtualKey.L when ctrl && player.CurrentSong is Song song:
+                    e.Handled = true;
+                    await ViewModels.Favourites.Toggle(song);
+                    return;
+                default:
+                    return;
+            }
+            e.Handled = true;
         }
 
         private void Player_CurrentSongChanged(object? sender, Song? song)
