@@ -17,7 +17,7 @@
             CoverImageUrl = server.BuildUri("getCoverArt", ("id", id));
         }
 
-        public Album(AlbumId3 album, Server server) : this(album.Id, album.Name, album.Artist, album.StarredSpecified, server)
+        public Album(AlbumID3 album, Server server) : this(album.Id, album.Name, album.Artist ?? "", album.Starred != null, server)
         {
 
         }

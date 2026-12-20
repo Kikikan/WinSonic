@@ -92,7 +92,7 @@ public sealed partial class ArtistDetailPage : Page, INotifyPropertyChanged
             if (DetailedObject != null)
             {
                 var artistInfo = await SubsonicApiHelper.GetArtist(DetailedObject.ApiObject.Server, DetailedObject.ApiObject.Id);
-                foreach (var album in artistInfo.Album)
+                foreach (var album in artistInfo.Album ?? [])
                 {
                     Album albumObj = new(album, DetailedObject.ApiObject.Server);
                     var a = new InfoWithPicture(albumObj, albumObj.CoverImageUrl, albumObj.Title, albumObj.Artist, albumObj.IsFavourite, typeof(AlbumDetailPage), "", ((DetailedArtist)DetailedObject.ApiObject).SmallImageUri);
@@ -129,7 +129,7 @@ public sealed partial class ArtistDetailPage : Page, INotifyPropertyChanged
                 var rs = await SubsonicApiHelper.GetAlbum(album.Server, album.Id);
                 if (rs != null)
                 {
-                    foreach (var child in rs.Song)
+                    foreach (var child in rs.Song ?? [])
                     {
                         list.Add(new Song(child, album.Server));
                     }

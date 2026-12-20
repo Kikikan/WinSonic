@@ -19,7 +19,7 @@ public class SongListTests
     private static readonly Server TestServer = new("Test", "http://localhost", "test", "test");
 
     private static Song Song(string title, bool favourite = false, int duration = 180) =>
-        new(new Child { Id = title, Title = title, Duration = duration, StarredSpecified = favourite }, TestServer);
+        new(new Child { Id = title, Title = title, Duration = duration, Starred = favourite ? DateTimeOffset.UnixEpoch : null }, TestServer);
 
     [Fact]
     public void Playing_from_a_filtered_list_plays_the_clicked_song_and_the_shown_ones_after_it()

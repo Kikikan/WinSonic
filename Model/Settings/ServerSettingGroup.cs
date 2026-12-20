@@ -67,12 +67,7 @@ namespace WinSonic.Model.Settings
                     {
                         try
                         {
-                            var rs = await SubsonicApiHelper.Ping(server);
-                            if (rs.Status != ResponseStatus.Ok)
-                            {
-                                server.Enabled = false;
-                                disabledServers.Add(server);
-                            }
+                            await SubsonicApiHelper.Ping(server);
                         }
                         catch (Exception)
                         {
@@ -130,15 +125,8 @@ namespace WinSonic.Model.Settings
             {
                 try
                 {
-                    var rs = await SubsonicApiHelper.Ping(server);
-                    if (rs.Status == ResponseStatus.Ok)
-                    {
-                        server.Enabled = true;
-                    }
-                    else
-                    {
-                        unsuccessfulServers.Add(server);
-                    }
+                    await SubsonicApiHelper.Ping(server);
+                    server.Enabled = true;
                 }
                 catch (Exception)
                 {

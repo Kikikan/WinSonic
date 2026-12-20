@@ -75,6 +75,28 @@ namespace WinSonic.Model
             InitClient();
         }
 
+        /// <summary>Forms (POST) don't get through to this server although it supports them, e.g. because of a proxy.</summary>
+        internal bool RejectsPost { get; set; }
+
+        private readonly object _extensionsLock = new();
+        private Task<ServerExtensions>? _extensions;
+
+        /// <summary>
+        /// The OpenSubsonic extensions this server supports, for deciding whether a feature can be used.
+        /// The server is asked once; never throws. While it can't be reached, it counts as having none and is asked again next time.
+        /// </summary>
+        public Task<ServerExtensions> GetExtensions()
+        {
+            lock (_extensionsLock)
+            {
+                if (_extensions == null || (_extensions.IsCompletedSuccessfully && _extensions.Result.Error != null))
+                {
+                    _extensions = SubsonicApiHelper.GetExtensions(this);
+                }
+                return _extensions;
+            }
+        }
+
         private void InitClient()
         {
             // The trailing slash makes relative request paths keep any subpath, e.g. https://host/navidrome/rest/ping.
@@ -101,11 +123,14 @@ namespace WinSonic.Model
             return _password != null ? $"p:{_password}" : $"t:{_legacyToken}:{_legacySalt}";
         }
 
-        /// <summary>Authentication parameters with a fresh salt, for API requests.</summary>
+        /// <summary>Parameters for the one request that works without logging in, getOpenSubsonicExtensions.</summary>
+        internal static List<(string, string)> AnonymousParameters => [("c", "winsonic"), ("v", "1.16.1"), ("f", "json")];
+
+        /// <summary>Parameters of every API request: authentication with a fresh salt, and JSON as the response format.</summary>
         public List<(string, string)> GetParameters()
         {
             var (token, salt) = CreateAuth();
-            return AuthParameters(token, salt);
+            return [.. AuthParameters(token, salt), ("f", "json")];
         }
 
         /// <summary>A URL for an endpoint such as stream or getCoverArt, with authentication and escaped parameters.</summary>

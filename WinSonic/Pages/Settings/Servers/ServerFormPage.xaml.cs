@@ -93,6 +93,11 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
             }
             await SubsonicApiHelper.Ping(server);
             messageText = "The connection was successful.";
+            var extensions = await server.GetExtensions();
+            if (extensions.Names.Count > 0)
+            {
+                messageText += $"\nOpenSubsonic extensions: {string.Join(", ", extensions.Names)}";
+            }
             IsConnectionSuccessful = true;
         }
         catch (SubsonicApiException ex)
@@ -121,6 +126,7 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
         TextBlock flyoutText = new()
         {
             Text = messageText,
+            TextWrapping = TextWrapping.Wrap,
             Padding = new Thickness(10)
         };
 

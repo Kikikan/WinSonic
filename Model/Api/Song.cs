@@ -18,12 +18,12 @@
         public Song(Child child, Server server) : base(child.Id, server)
         {
             Title = child.Title;
-            Album = child.Album;
-            Artist = child.Artist;
-            DiskNumber = child.DiscNumber;
-            Track = child.Track;
-            IsFavourite = child.StarredSpecified;
-            Duration = child.Duration;
+            Album = child.Album ?? "";
+            Artist = child.Artist ?? "";
+            DiskNumber = child.DiscNumber ?? 0;
+            Track = child.Track ?? 0;
+            IsFavourite = child.Starred != null;
+            Duration = child.Duration ?? 0;
             ContentType = child.ContentType;
             CoverImageUri = server.BuildUri("getCoverArt", ("id", child.CoverArt));
             StreamUri = server.BuildUri("stream", ("id", Id), ("format", "raw"), ("estimateContentLength", "true"));

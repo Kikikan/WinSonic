@@ -58,4 +58,36 @@ public class ServerConnectionTests
 
         Assert.Equal(fake.Songs.Select(s => s.Id), songs.Select(s => s.Id));
     }
+
+    [Fact]
+    public async Task Songs_load_from_a_server_that_strays_from_the_contract()
+    {
+        // Seen in the wild: text written as numbers, values and fields the contract doesn't list, files over 2 GB.
+        using var fake = new FakeSubsonicServer();
+        fake.RawResponses["search3"] = """
+            {"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":[
+              {"id":7,"isDir":false,"title":1979,"duration":"266","size":3000000000,"mediaType":"directory",
+               "explicitStatus":"unknown","starred":"2025-01-02T03:04:05.123456789Z","somethingNew":{"a":[1]}},
+              {"id":"8","isDir":false,"title":"Plain"}]}}}
+            """;
+        var server = new Server("Test", fake.Address, fake.Username, fake.Password);
+
+        var songs = await SubsonicApiHelper.GetAllSongs(server);
+
+        Assert.Equal(["1979", "Plain"], songs.Select(s => s.Title));
+        Assert.Equal(("7", 266, true), (songs[0].Id, songs[0].Duration, songs[0].IsFavourite));
+    }
+
+    [Fact]
+    public async Task Login_page_instead_of_a_subsonic_server_is_explained()
+    {
+        // A reverse proxy with its own login, or a wrong address, answers with a web page and HTTP 200.
+        using var fake = new FakeSubsonicServer();
+        fake.RawResponses["ping"] = "<!DOCTYPE html><html><body>Log in</body></html>";
+        var server = new Server("Test", fake.Address, fake.Username, fake.Password);
+
+        var error = await Assert.ThrowsAsync<IllegalResponseException>(() => SubsonicApiHelper.Ping(server));
+
+        Assert.Contains("isn't a Subsonic response", error.Message);
+    }
 }

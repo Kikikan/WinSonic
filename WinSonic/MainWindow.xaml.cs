@@ -312,7 +312,7 @@ namespace WinSonic
                 var playlists = await SubsonicApiHelper.GetPlaylists(server);
                 suggestions.AddRange
                     (
-                        playlists.Select(obj => new DetailedPlaylist(server, obj.Id, obj.Name, obj.Comment, obj.Owner, obj.Public, []))
+                        playlists.Select(obj => new DetailedPlaylist(server, obj.Id, obj.Name, obj.Comment ?? "", obj.Owner ?? "", obj.Public ?? false, []))
                         .Select(playlist => new Suggestion(playlist, CalculateObjectScore(playlist, query)))
                     );
             }

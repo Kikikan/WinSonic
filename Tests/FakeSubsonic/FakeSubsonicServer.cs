@@ -4,16 +4,27 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Web;
-using System.Xml.Linq;
 
 namespace FakeSubsonic;
 
 /// <summary>A song in the fake library.</summary>
 public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180);
 
-/// <summary>A request the server received, with its query already URL-decoded.</summary>
-public record FakeRequest(string Path, string Endpoint, NameValueCollection Query);
+/// <summary>A request the server received.</summary>
+/// <param name="Query">The decoded parameters, from the URL or from a form (POST).</param>
+/// <param name="Url">The path and query as sent, which is what servers and proxies write to their logs.</param>
+public record FakeRequest(string Path, string Endpoint, NameValueCollection Query, string Method, string Url);
+
+public enum PostHandling
+{
+    Accept,
+    /// <summary>Answer with HTTP 405, like a proxy that only lets GET through.</summary>
+    Block,
+    /// <summary>Ignore the form's content, like a redirect that turns the POST into a GET.</summary>
+    LoseContent,
+}
 
 /// <summary>
 /// A small Subsonic server on localhost for tests. It serves a fixed library, checks token
@@ -21,14 +32,30 @@ public record FakeRequest(string Path, string Endpoint, NameValueCollection Quer
 /// </summary>
 public sealed class FakeSubsonicServer : IDisposable
 {
-    private static readonly XNamespace Ns = "http://subsonic.org/restapi";
-    private readonly HttpListener _listener = new();
+    private readonly HttpListener _listener;
     private readonly string _pathPrefix;
 
     public string Username { get; }
     public string Password { get; }
     public List<FakeSong> Songs { get; } = [];
     public ConcurrentQueue<FakeRequest> Requests { get; } = new();
+
+    /// <summary>Endpoint → exact text to answer with instead of the usual response.</summary>
+    public ConcurrentDictionary<string, string> RawResponses { get; } = new();
+
+    /// <summary>The OpenSubsonic extensions and their versions; null for a classic Subsonic server, which answers with 404.</summary>
+    public Dictionary<string, int[]>? Extensions { get; set; }
+
+    /// <summary>What happens to forms (POST), if a client sends any.</summary>
+    public PostHandling PostHandling { get; set; }
+
+    /// <summary>Ask for the login even where the contract says not to, like gonic does for getOpenSubsonicExtensions.</summary>
+    public bool ExtensionsNeedLogin { get; set; }
+
+    private readonly ConcurrentDictionary<string, bool> _failingEndpoints = new();
+
+    /// <summary>The next request to an endpoint fails with a server error.</summary>
+    public void FailEndpoint(string endpoint) => _failingEndpoints[endpoint] = true;
 
     // Song id → how many more of its stream requests fail.
     private readonly ConcurrentDictionary<string, int> _failingStreams = new();
@@ -44,10 +71,8 @@ public sealed class FakeSubsonicServer : IDisposable
         Username = username;
         Password = password;
         _pathPrefix = pathPrefix.TrimEnd('/');
-        int port = FreePort();
+        (_listener, int port) = Listen();
         Address = $"http://localhost:{port}{_pathPrefix}";
-        _listener.Prefixes.Add($"http://localhost:{port}/");
-        _listener.Start();
         _ = Task.Run(Serve);
     }
 
@@ -113,16 +138,58 @@ public sealed class FakeSubsonicServer : IDisposable
         var query = HttpUtility.ParseQueryString(context.Request.Url.Query);
         string restPrefix = $"{_pathPrefix}/rest/";
         string endpoint = path.StartsWith(restPrefix) ? path[restPrefix.Length..].Replace(".view", "") : "";
-        Requests.Enqueue(new FakeRequest(path, endpoint, query));
+        string method = context.Request.HttpMethod;
+        if (method == "POST" && PostHandling == PostHandling.Accept)
+        {
+            using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
+            query.Add(HttpUtility.ParseQueryString(reader.ReadToEnd()));
+        }
+        Requests.Enqueue(new FakeRequest(path, endpoint, query, method, context.Request.RawUrl!));
+        if (method == "POST" && PostHandling == PostHandling.Block)
+        {
+            context.Response.StatusCode = 405;
+            return;
+        }
 
         if (endpoint == "")
         {
             context.Response.StatusCode = 404;
             return;
         }
+        if (_failingEndpoints.TryRemove(endpoint, out _))
+        {
+            context.Response.StatusCode = 500;
+            return;
+        }
+        if (RawResponses.TryGetValue(endpoint, out string? raw))
+        {
+            WriteBytes(context, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(raw));
+            return;
+        }
+        if (endpoint == "getOpenSubsonicExtensions" && (!ExtensionsNeedLogin || IsAuthenticated(query)))
+        {
+            if (Extensions == null)
+            {
+                context.Response.StatusCode = 404;
+                return;
+            }
+            WriteJson(context, "ok", new()
+            {
+                ["openSubsonicExtensions"] = Array(Extensions.Select(e => new JsonObject
+                {
+                    ["name"] = e.Key, ["versions"] = new JsonArray([.. e.Value.Select(v => JsonValue.Create(v))]),
+                })),
+            });
+            return;
+        }
+        if (query["u"] == null)
+        {
+            WriteJson(context, "failed", Failed(10, "Required parameter 'u' is missing"));
+            return;
+        }
         if (!IsAuthenticated(query))
         {
-            WriteXml(context, Failed(40, "Wrong username or password"));
+            WriteJson(context, "failed", Failed(40, "Wrong username or password"));
             return;
         }
         switch (endpoint)
@@ -141,7 +208,7 @@ public sealed class FakeSubsonicServer : IDisposable
                 context.Response.StatusCode = 404;
                 return;
         }
-        WriteXml(context, Ok(Body(endpoint, query)));
+        WriteJson(context, "ok", Body(endpoint, query));
     }
 
     private bool IsAuthenticated(NameValueCollection query)
@@ -151,33 +218,114 @@ public sealed class FakeSubsonicServer : IDisposable
         return query["u"] == Username && query["t"] == expected;
     }
 
-    private XElement? Body(string endpoint, NameValueCollection query) => endpoint switch
+    private JsonObject Body(string endpoint, NameValueCollection query) => endpoint switch
     {
-        "search3" => new XElement(Ns + "searchResult3",
-            Songs.Skip(Int("songOffset", query, 0)).Take(Int("songCount", query, 20)).Select(SongElement)),
-        "getAlbumList2" => new XElement(Ns + "albumList2"),
-        "getArtists" => new XElement(Ns + "artists", new XAttribute("ignoredArticles", "")),
-        "getPlaylists" => new XElement(Ns + "playlists"),
-        "getStarred2" => new XElement(Ns + "starred2"),
-        _ => null, // ping, scrobble, star, ...: an empty "ok" response
+        "search3" => new()
+        {
+            ["searchResult3"] = new JsonObject
+            {
+                ["song"] = Page(Songs.Select(SongJson), query, "song"),
+                ["album"] = Page(Albums.Select(AlbumJson), query, "album"),
+                ["artist"] = Page(Artists.Select(ArtistJson), query, "artist"),
+            },
+        },
+        "getAlbumList2" => new()
+        {
+            ["albumList2"] = new JsonObject { ["album"] = Array(Albums.Skip(Int("offset", query, 0)).Take(Int("size", query, 10)).Select(AlbumJson)) },
+        },
+        "getAlbum" => new()
+        {
+            ["album"] = With(AlbumJson(Albums.First(a => a.Key.Id == query["id"])), "song", Songs.Where(s => AlbumId(s) == query["id"]).Select(SongJson)),
+        },
+        "getAlbumInfo2" => new() { ["albumInfo"] = new JsonObject { ["notes"] = "Album notes" } },
+        "getArtists" => new()
+        {
+            ["artists"] = new JsonObject
+            {
+                ["ignoredArticles"] = "",
+                ["index"] = Array(Artists.GroupBy(a => a[..1]).Select(g => With(new() { ["name"] = g.Key }, "artist", g.Select(ArtistJson)))),
+            },
+        },
+        "getArtist" => new()
+        {
+            ["artist"] = With(ArtistJson(Artists.First(a => ArtistId(a) == query["id"])), "album",
+                Albums.Where(a => ArtistId(a.Key.Artist) == query["id"]).Select(AlbumJson)),
+        },
+        "getArtistInfo2" => new() { ["artistInfo2"] = new JsonObject { ["biography"] = "Artist biography" } },
+        "getPlaylists" => new() { ["playlists"] = new JsonObject { ["playlist"] = Array(Songs.Count > 0 ? [PlaylistJson()] : []) } },
+        "getPlaylist" => new() { ["playlist"] = With(PlaylistJson(), "entry", Songs.Select(SongJson)) },
+        "getStarred2" => new()
+        {
+            ["starred2"] = new JsonObject
+            {
+                ["song"] = Array(Songs.Take(1).Select(s => { var song = SongJson(s); song["starred"] = "2025-01-02T03:04:05.123456789Z"; return song; })),
+            },
+        },
+        _ => [], // ping, scrobble, star, ...: an empty "ok" response
     };
 
-    private static XElement SongElement(FakeSong song) => new(Ns + "song",
-        new XAttribute("id", song.Id), new XAttribute("isDir", "false"), new XAttribute("title", song.Title),
-        new XAttribute("artist", song.Artist), new XAttribute("album", song.Album), new XAttribute("duration", song.Duration),
-        new XAttribute("coverArt", song.Id), new XAttribute("contentType", "audio/wav"), new XAttribute("suffix", "wav"));
+    // Albums and artists follow from the songs.
+    private static string ArtistId(string artist) => "artist-" + artist;
+    private static string AlbumId(FakeSong song) => $"album-{song.Artist}-{song.Album}";
+    private IEnumerable<string> Artists => Songs.Select(s => s.Artist).Distinct();
+    private IEnumerable<IGrouping<(string Id, string Artist, string Album), FakeSong>> Albums =>
+        Songs.GroupBy(s => (AlbumId(s), s.Artist, s.Album));
+
+    private static JsonObject SongJson(FakeSong song) => new()
+    {
+        ["id"] = song.Id, ["isDir"] = false, ["title"] = song.Title, ["artist"] = song.Artist, ["album"] = song.Album,
+        ["artistId"] = ArtistId(song.Artist), ["albumId"] = AlbumId(song), ["played"] = "",
+        ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = "audio/wav", ["suffix"] = "wav",
+    };
+
+    // Like some real servers, "played" is "" for something never played instead of being left out.
+    private static JsonObject AlbumJson(IGrouping<(string Id, string Artist, string Album), FakeSong> album) => new()
+    {
+        ["id"] = album.Key.Id, ["name"] = album.Key.Album, ["artist"] = album.Key.Artist, ["artistId"] = ArtistId(album.Key.Artist),
+        ["coverArt"] = album.Key.Id, ["songCount"] = album.Count(), ["duration"] = album.Sum(s => s.Duration),
+        ["created"] = "2025-01-02T03:04:05.123Z", ["played"] = "",
+    };
+
+    private JsonObject ArtistJson(string artist) => new()
+    {
+        ["id"] = ArtistId(artist), ["name"] = artist, ["coverArt"] = ArtistId(artist),
+        ["albumCount"] = Albums.Count(a => a.Key.Artist == artist),
+    };
+
+    /// <summary>One playlist, with every song.</summary>
+    private JsonObject PlaylistJson() => new()
+    {
+        ["id"] = "playlist-1", ["name"] = "Test Playlist", ["comment"] = "Every song", ["owner"] = Username, ["public"] = false,
+        ["songCount"] = Songs.Count, ["duration"] = Songs.Sum(s => s.Duration),
+        ["created"] = "2025-01-02T03:04:05Z", ["changed"] = "2025-01-02T03:04:05Z",
+    };
+
+    private static JsonArray Array(IEnumerable<JsonObject> items) => new([.. items]);
+
+    private static JsonArray Page(IEnumerable<JsonObject> items, NameValueCollection query, string kind) =>
+        Array(items.Skip(Int(kind + "Offset", query, 0)).Take(Int(kind + "Count", query, 20)));
+
+    private static JsonObject With(JsonObject item, string name, IEnumerable<JsonObject> children)
+    {
+        item[name] = Array(children);
+        return item;
+    }
 
     private static int Int(string name, NameValueCollection query, int fallback) => int.TryParse(query[name], out int v) ? v : fallback;
 
-    private static XElement Ok(XElement? body) => new(Ns + "subsonic-response",
-        new XAttribute("status", "ok"), new XAttribute("version", "1.16.1"), body);
+    private static JsonObject Failed(int code, string message) =>
+        new() { ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
 
-    private static XElement Failed(int code, string message) => new(Ns + "subsonic-response",
-        new XAttribute("status", "failed"), new XAttribute("version", "1.16.1"),
-        new XElement(Ns + "error", new XAttribute("code", code), new XAttribute("message", message)));
-
-    private static void WriteXml(HttpListenerContext context, XElement xml) =>
-        WriteBytes(context, "text/xml; charset=utf-8", Encoding.UTF8.GetBytes(xml.ToString()));
+    private static void WriteJson(HttpListenerContext context, string status, JsonObject body)
+    {
+        body["status"] = status;
+        body["version"] = "1.16.1";
+        body["type"] = "FakeSubsonic";
+        body["serverVersion"] = "1.0";
+        body["openSubsonic"] = true;
+        var json = new JsonObject { ["subsonic-response"] = body };
+        WriteBytes(context, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json.ToJsonString()));
+    }
 
     private static void WriteBytes(HttpListenerContext context, string contentType, byte[] bytes)
     {
@@ -201,6 +349,25 @@ public sealed class FakeSubsonicServer : IDisposable
         w.Write(Enumerable.Repeat((byte)128, dataLength).ToArray()); // 128 is silence for 8-bit audio
         return ms.ToArray();
     });
+
+    private static (HttpListener, int Port) Listen()
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            int port = FreePort();
+            var listener = new HttpListener();
+            listener.Prefixes.Add($"http://localhost:{port}/");
+            try
+            {
+                listener.Start();
+                return (listener, port);
+            }
+            catch (HttpListenerException) when (attempt < 10)
+            {
+                // Another test's server took the port in the meantime.
+            }
+        }
+    }
 
     private static int FreePort()
     {

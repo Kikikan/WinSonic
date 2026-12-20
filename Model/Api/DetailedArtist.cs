@@ -23,12 +23,12 @@
             LargeImageUri = !string.IsNullOrEmpty(largeImageUri) ? new Uri(largeImageUri) : null;
         }
 
-        public DetailedArtist(Server server, ArtistId3 artist, string? key = null) : base(artist.Id, server)
+        public DetailedArtist(Server server, ArtistID3 artist, string? key = null) : base(artist.Id, server)
         {
             Key = key ?? artist.Name[..1];
             Name = artist.Name;
             Biography = "";
-            IsFavourite = artist.StarredSpecified;
+            IsFavourite = artist.Starred != null;
             if (!string.IsNullOrEmpty(artist.ArtistImageUrl))
             {
                 SmallImageUri = new Uri(artist.ArtistImageUrl);

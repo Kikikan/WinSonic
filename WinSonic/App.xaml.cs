@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Threading.Tasks;
 using Windows.Media.Playback;
 using WinSonic.Model;
+using WinSonic.Model.Api;
 using WinSonic.Persistence;
 using WinSonic.Player;
 
@@ -34,10 +35,25 @@ namespace WinSonic
         public App()
         {
             InitializeComponent();
+            ApplyLogging();
             UnhandledException += App_UnhandledException;
             TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
             Player.MediaPlayer.Volume = RoamingSettings.PlayerSettings.Volume;
             Player.MediaPlayer.VolumeChanged += MediaPlayer_VolumeChanged;
+        }
+
+        /// <summary>Turns log files on or off, from now on and for later starts.</summary>
+        internal void SetLogging(bool enabled)
+        {
+            RoamingSettings.LoggingSettings.Enabled = enabled;
+            RoamingSettings.SaveSetting(RoamingSettings.LoggingSettings);
+            ApplyLogging();
+        }
+
+        private void ApplyLogging()
+        {
+            LogFile.Enabled = RoamingSettings.LoggingSettings.Enabled;
+            ApiLog.Write = LogFile.Enabled ? LogFile.App.Write : null;
         }
 
         private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
@@ -45,6 +61,7 @@ namespace WinSonic
             // Most handlers are async void, so a server or network error would otherwise close the app.
             e.Handled = true;
             Debug.WriteLine(e.Exception);
+            LogFile.App.Write($"Unhandled error: {e.Exception}");
             if (IsConnectionError(e.Exception) && Window != null)
             {
                 // The server being down or slow is expected now and then: say so without blocking the window.

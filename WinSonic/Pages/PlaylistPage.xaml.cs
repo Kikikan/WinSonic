@@ -60,7 +60,7 @@ namespace WinSonic.Pages
             if (Application.Current is App app)
             {
                 var selected = (Playlist)e.Item;
-                InfoWithPicture playlistInfo = new(new ApiObject(selected.Id, playlistServerMap[selected]), null, selected.Name, selected.Owner, false, typeof(AlbumDetailPage), selected.Name[..1]);
+                InfoWithPicture playlistInfo = new(new ApiObject(selected.Id, playlistServerMap[selected]), null, selected.Name, selected.Owner ?? "", false, typeof(AlbumDetailPage), selected.Name[..1]);
                 app.Window?.NavFrame.Navigate(typeof(PlaylistDetailPage), playlistInfo, new DrillInNavigationTransitionInfo());
             }
         }

@@ -1,15 +1,51 @@
-﻿using System.Xml.Serialization;
+﻿using System.Net;
+using System.Runtime.ExceptionServices;
 
 namespace WinSonic.Model.Api
 {
     public class SubsonicApiHelper
     {
         private static readonly int URL_LIMIT = 2000;
+        /// <summary>Subsonic error code: a required parameter is missing.</summary>
+        private const int MissingParameter = 10;
         private SubsonicApiHelper() { }
 
-        public static Task<Response> Ping(Server server)
+        /// <summary>Checks the connection and credentials; throws if the server can't be reached or reports an error.</summary>
+        public static Task<SubsonicSuccessResponse> Ping(Server server)
         {
-            return Execute(server, "/rest/ping", []);
+            return Execute<SubsonicSuccessResponse>(server, "/rest/ping", []);
+        }
+
+        /// <summary>Asks the server which extensions it supports. Use <see cref="Server.GetExtensions"/>, which remembers the answer.</summary>
+        internal static async Task<ServerExtensions> GetExtensions(Server server)
+        {
+            try
+            {
+                GetOpenSubsonicExtensionsSuccessResponse response;
+                try
+                {
+                    response = await Ask(Server.AnonymousParameters);
+                }
+                catch (Exception ex) when (ex is SubsonicApiException
+                    or HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+                {
+                    // This has to work without logging in, but gonic (as of 0.23.0) asks for the login anyway.
+                    response = await Ask(server.GetParameters());
+                }
+                return new ServerExtensions(response.OpenSubsonicExtensions ?? []);
+            }
+            catch (Exception ex) when (ex is SubsonicApiException or IllegalResponseException
+                || ex is HttpRequestException { StatusCode: >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError })
+            {
+                return ServerExtensions.None; // The server answered, but doesn't know the request: it isn't an OpenSubsonic server.
+            }
+            catch (Exception ex)
+            {
+                return ServerExtensions.Unknown(ex);
+            }
+
+            Task<GetOpenSubsonicExtensionsSuccessResponse> Ask(List<(string, string)> parameters) =>
+                Get<GetOpenSubsonicExtensionsSuccessResponse>(server, GetUrls("rest/getOpenSubsonicExtensions", parameters, [])[0]);
         }
 
         public static async Task<List<Album>> GetAlbumList(Server server, AlbumListType type, int size = 10, int offset = 0, int fromYear = -1, int toYear = -1, string genre = "")
@@ -23,106 +59,87 @@ namespace WinSonic.Model.Api
             {
                 parameters.Add(("genre", genre));
             }
-            var response = await Execute(server, "/rest/getAlbumList2", parameters);
-            var albums = new List<Album>();
-            if (response != null && response.AlbumList2 != null && response.AlbumList2.Count > 0)
-            {
-                foreach (var album in response.AlbumList2)
-                {
-                    albums.Add(new Album(album, server));
-                }
-            }
-            return albums;
+            var response = await Execute<GetAlbumList2SuccessResponse>(server, "/rest/getAlbumList2", parameters);
+            return [.. (response.AlbumList2?.Album ?? []).Select(a => new Album(a, server))];
         }
 
-        public static async Task<(List<ArtistId3>, List<Album>, List<Song>)> GetStarred(Server server)
+        public static async Task<(List<ArtistID3>, List<Album>, List<Song>)> GetStarred(Server server)
         {
-            var artists = new List<ArtistId3>();
-            var albums = new List<Album>();
-            var songs = new List<Song>();
-            var response = await Execute(server, "/rest/getStarred2", []);
-            if (response != null && response.Starred2 != null)
-            {
-                artists.AddRange(response.Starred2.Artist);
-                albums.AddRange([.. response.Starred2.Album.Select(c => new Album(c, server))]);
-                songs.AddRange([.. response.Starred2.Song.Select(c => new Song(c, server))]);
-            }
-            return (artists, albums, songs);
+            var starred = (await Execute<GetStarred2SuccessResponse>(server, "/rest/getStarred2", [])).Starred2;
+            return ([.. starred?.Artist ?? []],
+                [.. (starred?.Album ?? []).Select(a => new Album(a, server))],
+                [.. (starred?.Song ?? []).Select(s => new Song(s, server))]);
         }
 
-        public static async Task<ArtistInfo2> GetArtistInfo(Server server, string id)
+        public static async Task<ArtistInfo2?> GetArtistInfo(Server server, string id)
         {
-            var response = await Execute(server, "/rest/getArtistInfo2", [("id", id)]);
+            var response = await Execute<GetArtistInfo2SuccessResponse>(server, "/rest/getArtistInfo2", [("id", id)]);
             return response.ArtistInfo2;
         }
 
         public static async Task<List<DetailedArtist>> GetArtists(Server server)
         {
-            var rs = await Execute(server, "/rest/getArtists", []);
+            var rs = await Execute<GetArtistsSuccessResponse>(server, "/rest/getArtists", []);
             var artists = new List<DetailedArtist>();
-            if (rs != null && rs.Artists != null)
+            foreach (var index in rs.Artists?.Index ?? [])
             {
                 // One request for the whole list. Biographies are loaded by the artist page when it opens,
                 // and images come from getCoverArt, instead of a getArtistInfo2 call per artist.
-                foreach (var index in rs.Artists.Index)
+                foreach (var artist in index.Artist ?? [])
                 {
-                    foreach (var artist in index.Artist)
-                    {
-                        artists.Add(new DetailedArtist(server, artist, index.Name));
-                    }
+                    artists.Add(new DetailedArtist(server, artist, index.Name));
                 }
             }
             return artists;
         }
 
-        public static async Task<ArtistWithAlbumsId3> GetArtist(Server server, string id)
+        public static async Task<ArtistWithAlbumsID3> GetArtist(Server server, string id)
         {
-            var rs = await Execute(server, "/rest/getArtist", [("id", id)]);
+            var rs = await Execute<GetArtistSuccessResponse>(server, "/rest/getArtist", [("id", id)]);
             return rs.Artist;
         }
 
-        public static async Task<AlbumInfo> GetAlbumInfo(Server server, string id)
+        public static async Task<AlbumInfo?> GetAlbumInfo(Server server, string id)
         {
-            var rs = await Execute(server, "/rest/getAlbumInfo2", [("id", id)]);
+            var rs = await Execute<GetAlbumInfoSuccessResponse>(server, "/rest/getAlbumInfo2", [("id", id)]);
             return rs.AlbumInfo;
         }
 
-        public static async Task<AlbumWithSongsId3> GetAlbum(Server server, string id)
+        public static async Task<AlbumID3WithSongs> GetAlbum(Server server, string id)
         {
-            var rs = await Execute(server, "/rest/getAlbum", [("id", id)]);
+            var rs = await Execute<GetAlbumSuccessResponse>(server, "/rest/getAlbum", [("id", id)]);
             return rs.Album;
         }
 
-        public static async Task<AlbumWithSongsId3> GetAlbum(Album album)
+        public static async Task<AlbumID3WithSongs> GetAlbum(Album album)
         {
-            var rs = await Execute(album.Server, "/rest/getAlbum", [("id", album.Id)]);
-            return rs.Album;
+            return await GetAlbum(album.Server, album.Id);
         }
 
         public static async Task<List<Song>> GetSongs(Album album)
         {
-            return (await GetAlbum(album)).Song.Select(c => new Song(c, album.Server)).ToList();
+            return [.. ((await GetAlbum(album)).Song ?? []).Select(c => new Song(c, album.Server))];
         }
 
         public static async Task<List<Song>> GetSongs(DetailedArtist artist)
         {
             List<Album> albums = [];
             var artistInfo = await GetArtist(artist.Server, artist.Id);
-            foreach (var album in artistInfo.Album)
+            foreach (var album in artistInfo.Album ?? [])
             {
                 Album albumObj = new(album, artist.Server);
                 albums.Add(albumObj);
             }
             // Fetch the albums in parallel; Task.WhenAll keeps their order.
             var results = await Task.WhenAll(albums.Select(album => GetAlbum(album.Server, album.Id)));
-            return [.. results.Where(rs => rs != null).SelectMany(rs => rs.Song.Select(child => new Song(child, artist.Server)))];
+            return [.. results.SelectMany(rs => (rs?.Song ?? []).Select(child => new Song(child, artist.Server)))];
         }
 
         /// <param name="submission">false: "now playing" notification only. true: records the play (play count, last.fm/ListenBrainz scrobble).</param>
         public static async Task<bool> Scrobble(Server server, string id, bool submission = false)
         {
-            var rs = await Execute(server, "/rest/scrobble", [("id", id), ("submission", submission ? "true" : "false")]);
-            return rs.Status == ResponseStatus.Ok;
+            await Execute<SubsonicSuccessResponse>(server, "/rest/scrobble", [("id", id), ("submission", submission ? "true" : "false")]);
+            return true;
         }
 
         public static async Task<bool> Star(Server server, bool star, StarType type, string id)
@@ -133,8 +150,8 @@ namespace WinSonic.Model.Api
                 StarType.Album => "albumId",
                 _ => "id",
             };
-            var rs = await Execute(server, "/rest/" + (!star ? "un" : "") + "star", [(paramName, id)]);
-            return rs.Status == ResponseStatus.Ok;
+            await Execute<SubsonicSuccessResponse>(server, "/rest/" + (!star ? "un" : "") + "star", [(paramName, id)]);
+            return true;
         }
 
         public static async Task<(List<Song>, List<DetailedArtist>, List<Album>)> Search(Server server, string query = "",
@@ -142,13 +159,14 @@ namespace WinSonic.Model.Api
             int artistCount = 9999, int artistOffset = 0,
             int albumCount = 9999, int albumOffset = 0)
         {
-            var rs = await Execute(server, "/rest/search3", [("query", query),
+            var rs = await Execute<Search3SuccessResponse>(server, "/rest/search3", [("query", query),
                 ("songCount", songCount.ToString()), ("songOffset", songOffset.ToString()),
                 ("artistCount", artistCount.ToString()), ("artistOffset", artistOffset.ToString()),
                 ("albumCount", albumCount.ToString()), ("albumOffset", albumOffset.ToString())]);
-            return ([.. rs.SearchResult3.Song.Select(s => new Song(s, server))],
-                [.. rs.SearchResult3.Artist.Select(a => new DetailedArtist(server, a))],
-                [.. rs.SearchResult3.Album.Select(a => new Album(a, server))]);
+            var result = rs.SearchResult3;
+            return ([.. (result?.Song ?? []).Select(s => new Song(s, server))],
+                [.. (result?.Artist ?? []).Select(a => new DetailedArtist(server, a))],
+                [.. (result?.Album ?? []).Select(a => new Album(a, server))]);
         }
 
         /// <summary>
@@ -172,23 +190,23 @@ namespace WinSonic.Model.Api
 
         public static async Task<List<Playlist>> GetPlaylists(Server server)
         {
-            var rs = await Execute(server, "/rest/getPlaylists", []);
-            return [.. rs.Playlists];
+            var rs = await Execute<GetPlaylistsSuccessResponse>(server, "/rest/getPlaylists", []);
+            return [.. rs.Playlists?.Playlist ?? []];
         }
 
         public static async Task<DetailedPlaylist> GetPlaylist(Server server, string id)
         {
-            var rs = await Execute(server, "/rest/getPlaylist", [("id", id)]);
+            var rs = await Execute<GetPlaylistSuccessResponse>(server, "/rest/getPlaylist", [("id", id)]);
 
             if (rs.Playlist != null)
             {
                 var playlist = rs.Playlist;
                 List<Song> songs = [];
-                foreach (var song in playlist.Entry)
+                foreach (var song in playlist.Entry ?? [])
                 {
                     songs.Add(new Song(song, server));
                 }
-                return new DetailedPlaylist(server, playlist.Id, playlist.Name, playlist.Comment, playlist.Owner, playlist.Public, songs);
+                return new DetailedPlaylist(server, playlist.Id, playlist.Name, playlist.Comment ?? "", playlist.Owner ?? "", playlist.Public ?? false, songs);
             }
             else
             {
@@ -196,9 +214,9 @@ namespace WinSonic.Model.Api
             }
         }
 
-        public static async Task<Playlist> CreatePlaylist(Server server, string name, List<string> songIds)
+        public static async Task<Playlist?> CreatePlaylist(Server server, string name, List<string> songIds)
         {
-            return (await Execute(server, "/rest/createPlaylist", [("name", name), .. songIds.Select(s => ("songId", s))])).Playlist;
+            return (await Execute<CreatePlaylistSuccessResponse>(server, "/rest/createPlaylist", [("name", name), .. songIds.Select(s => ("songId", s))])).Playlist;
         }
 
         public static async Task UpdatePlaylist(DetailedPlaylist playlist)
@@ -234,37 +252,76 @@ namespace WinSonic.Model.Api
 
         public static async Task DeletePlaylist(Server server, string id)
         {
-            await Execute(server, "/rest/deletePlaylist", [("id", id)]);
+            await Execute<SubsonicSuccessResponse>(server, "/rest/deletePlaylist", [("id", id)]);
         }
 
-        private static async Task<Response> Execute(Server server, string baseUrl, List<(string, string)> parameters)
+        private static Task<T> Execute<T>(Server server, string baseUrl, List<(string, string)> parameters) where T : SubsonicSuccessResponse
         {
-            var urls = GetUrls(ToRelativePath(baseUrl), server.GetParameters(), parameters);
-            if (urls.Count > 1)
+            return PostOrGet(server, ToRelativePath(baseUrl), parameters, () =>
             {
-                string urlStrings = string.Join(";", urls);
-                throw new ArgumentException($"Url must be less than or equal to {URL_LIMIT} characters. '{urlStrings}'");
+                var urls = GetUrls(ToRelativePath(baseUrl), server.GetParameters(), parameters);
+                if (urls.Count > 1)
+                {
+                    throw new ArgumentException($"The request is too long for this server: its URL would be over {URL_LIMIT} characters.");
+                }
+                return Get<T>(server, urls[0]);
+            });
+        }
+
+        /// <summary>For requests whose optional parameters can be spread over several requests if they don't fit in one URL.</summary>
+        private static Task ExecuteLongUrl(Server server, string baseUrl, List<(string, string)> requiredParameters,
+                                           List<(string, string)> optionalParameters)
+        {
+            return PostOrGet(server, ToRelativePath(baseUrl), [.. requiredParameters, .. optionalParameters], async () =>
+            {
+                SubsonicSuccessResponse? response = null;
+                // One after the other: when removing songs from a playlist, the positions depend on the previous request.
+                foreach (string url in GetUrls(ToRelativePath(baseUrl), [.. requiredParameters, .. server.GetParameters()], optionalParameters))
+                {
+                    response = await Get<SubsonicSuccessResponse>(server, url);
+                }
+                return response!;
+            });
+        }
+
+        /// <summary>
+        /// Sends a request as a form (POST) if the server supports it: the login then stays out of URLs, which servers
+        /// and proxies write to their logs, and there is no length limit. Otherwise uses <paramref name="get"/>.
+        /// </summary>
+        private static async Task<T> PostOrGet<T>(Server server, string path, List<(string, string)> parameters, Func<Task<T>> get)
+            where T : SubsonicSuccessResponse
+        {
+            var extensions = await server.GetExtensions();
+            if (extensions.ConnectionError != null)
+            {
+                // Don't make the user wait for a second timeout.
+                ExceptionDispatchInfo.Throw(extensions.ConnectionError);
             }
-            else
+            if (server.RejectsPost || !extensions.Supports("formPost"))
             {
-                return await Execute(server.Client, urls[0]);
+                return await get();
+            }
+            try
+            {
+                List<(string, string)> all = [.. server.GetParameters(), .. parameters];
+                return await ApiLog.Call($"POST {path}?{string.Join('&', all.Select(GetParameterString))}",
+                    () => server.Client.PostAsync(path, new FormUrlEncodedContent(all.Select(p => KeyValuePair.Create(p.Item1, p.Item2)))),
+                    SubsonicJson.ReadResponse<T>);
+            }
+            catch (Exception ex) when (ex is SubsonicApiException { Code: MissingParameter }
+                || ex is HttpRequestException { StatusCode: >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError })
+            {
+                // Something in between, like a proxy that blocks POST or a redirect that drops the form, got in the way.
+                // The server didn't act on the request, so it can be repeated.
+                T response = await get();
+                server.RejectsPost = true;
+                return response;
             }
         }
 
-        private static async Task<List<Response>> ExecuteLongUrl(Server server, string baseUrl, List<(string, string)> requiredParameters,
-                                                                 List<(string, string)> optionalParameters)
+        private static Task<T> Get<T>(Server server, string url) where T : SubsonicSuccessResponse
         {
-            requiredParameters.AddRange(server.GetParameters());
-            var urls = GetUrls(ToRelativePath(baseUrl), requiredParameters, optionalParameters);
-            if (urls.Count > 1)
-            {
-                var tasks = urls.Select(url => Execute(server.Client, url));
-                return [.. await Task.WhenAll(tasks)];
-            }
-            else
-            {
-                return [await Execute(server.Client, urls[0])];
-            }
+            return ApiLog.Call($"GET {url}", () => server.Client.GetAsync(url), SubsonicJson.ReadResponse<T>);
         }
 
         private static List<string> GetUrls(string baseUrl, List<(string, string)> requiredParameters, List<(string, string)> optionalParameters)
@@ -305,31 +362,6 @@ namespace WinSonic.Model.Api
         /// "rest/ping" resolves against the server address.
         /// </summary>
         private static string ToRelativePath(string path) => path.TrimStart('/');
-
-        private static async Task<Response> Execute(HttpClient client, string url)
-        {
-            using HttpResponseMessage response = await client.GetAsync(url);
-            response.EnsureSuccessStatusCode();
-            string rs = await response.Content.ReadAsStringAsync();
-            var result = DeserializeXml(rs);
-            if (result.Status == ResponseStatus.Failed)
-            {
-                // Subsonic reports errors with HTTP 200 and status="failed".
-                throw new SubsonicApiException(result.Error?.Code ?? 0, result.Error?.Message ?? "The server reported an error.");
-            }
-            return result;
-        }
-
-        private static Response DeserializeXml(string xml)
-        {
-            var serializer = new XmlSerializer(typeof(Response));
-            using var reader = new StringReader(xml);
-            if (serializer.Deserialize(reader) is Response response)
-            {
-                return response;
-            }
-            throw new IllegalResponseException();
-        }
 
         public enum AlbumListType
         {

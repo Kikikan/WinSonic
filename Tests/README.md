@@ -2,7 +2,7 @@
 
 | Project | What it covers | Needs |
 |---|---|---|
-| `WinSonic.Model.Tests` | Talking to servers (escaping, reverse-proxy subpaths, errors, large libraries) and credential migration | Nothing; runs in about a second |
+| `WinSonic.Model.Tests` | Talking to servers (escaping, reverse-proxy subpaths, errors, large libraries), loading every kind of item, odd values in every field of the API models, and credential migration | Nothing; runs in about a second |
 | `WinSonic.UITests` | The real app driven with mouse input through UI Automation | A deployed x64 Debug build |
 | `FakeSubsonic` | A Subsonic server on localhost with a fixed library, shared by both | - |
 

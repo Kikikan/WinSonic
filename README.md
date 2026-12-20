@@ -69,6 +69,23 @@ Alternatively, clone and build from source. Use Visual Studio for development.
 
 ---
 
+## 📜 API contract
+
+The API models in `Model/Api/OpenSubsonicModels.cs` are generated from the [OpenSubsonic contract](https://opensubsonic.github.io/docs/openapi/), pinned in `Model/OpenApi/openapi.json`. To move to the latest version, run `Model/OpenApi/generate.ps1 -Update`.
+
+---
+
+## 🩺 Logs
+
+Logging is off by default. Turn it on in **Settings** → **Diagnostics**, where you can also open the folder with the two logs:
+
+* `app.log`: every API call with the start of the server's response, the values in it the app couldn't read (marked `UNREADABLE`), and unexpected errors.
+* `playback.log`: what the player did.
+
+Your username, password and login token are removed from request URLs, but responses describe your library and may contain your username, so look through a log before sharing it.
+
+---
+
 ## 🤝 Contributing
 
 We welcome all contributions! Please follow these steps:

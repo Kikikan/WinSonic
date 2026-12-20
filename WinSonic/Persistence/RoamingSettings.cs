@@ -17,6 +17,8 @@ namespace WinSonic.Persistence
 
         public BehaviorSettingGroup BehaviorSettings { get; private set; }
 
+        public LoggingSettingGroup LoggingSettings { get; private set; }
+
         public ServerSettingGroup ServerSettings { get; private set; }
 
         public RoamingSettings() : this(ApplicationData.Current.RoamingSettings, new PasswordVaultCredentialStore())
@@ -31,6 +33,7 @@ namespace WinSonic.Persistence
             PlayerSettings = CreateSettings<PlayerSettingGroup, Dictionary<string, string>>();
             AlbumSettings = CreateSettings<AlbumSettingGroup, Dictionary<string, string>>();
             BehaviorSettings = CreateSettings<BehaviorSettingGroup, Dictionary<string, string>>();
+            LoggingSettings = CreateSettings<LoggingSettingGroup, Dictionary<string, string>>();
             ServerSettings = CreateSettings<ServerSettingGroup, List<Dictionary<string, string>>>(
                 s => s.CredentialStore = credentialStore);
             if (ServerSettings.NeedsSave)

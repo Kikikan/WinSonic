@@ -26,6 +26,9 @@ public sealed class WinSonicApp : IDisposable
 
     public WinSonicApp()
     {
+        // Like gonic, so the app's requests go the way they do with a current server.
+        Server.Extensions = new() { ["formPost"] = [1], ["songLyrics"] = [1], ["transcodeOffset"] = [1] };
+        Server.ExtensionsNeedLogin = true;
         try
         {
             App = Application.LaunchStoreApp(AppUserModelId, $"--ui-test-server={Server.Address}");
@@ -94,6 +97,17 @@ public sealed class WinSonicApp : IDisposable
         }
     }
 
+    /// <summary>Clicks something by the text it shows, e.g. an album's title on the albums page.</summary>
+    public void ClickText(string text)
+    {
+        var element = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf =>
+            cf.ByControlType(ControlType.Text).And(cf.ByName(text)).And(cf.ByClassName("TextBlock"))), TimeSpan.FromSeconds(15)).Result;
+        Assert.True(element != null, $"'{text}' did not appear. Requests to the test server: " +
+            $"{string.Join(", ", Server.Requests.Select(r => r.Endpoint))}. Named elements: {DescribeNamedElements()}");
+        WaitUntilSettled(element);
+        element.Click();
+    }
+
     /// <summary>Right-clicks a row and picks a command from its menu, e.g. "Add to Queue".</summary>
     public void RowCommand(string title, string command)
     {
@@ -150,6 +164,15 @@ public sealed class WinSonicApp : IDisposable
         Assert.True(element != null, $"No '{automationId}'. Named elements: {DescribeNamedElements()}");
         WaitUntilSettled(element);
         element.Click();
+    }
+
+    /// <summary>Whether a switch of the main window is on, by its automation id.</summary>
+    public bool IsOn(string automationId)
+    {
+        var element = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId)),
+            TimeSpan.FromSeconds(5)).Result;
+        Assert.True(element != null, $"No '{automationId}'. Named elements: {DescribeNamedElements()}");
+        return element.Patterns.Toggle.Pattern.ToggleState.Value == ToggleState.On;
     }
 
     /// <summary>The accessible name of a control of the main window, e.g. "Pause" for the play button while playing.</summary>
