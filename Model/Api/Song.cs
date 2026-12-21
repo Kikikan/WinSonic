@@ -6,13 +6,16 @@
         public string Album { get; private set; }
         public string Artist { get; private set; }
         public Uri CoverImageUri { get; private set; }
+        /// <summary>The original file. To respect the server's bitrate limit, ask <see cref="SubsonicApiHelper.GetStream"/>.</summary>
         public Uri StreamUri { get; private set; }
-        /// <summary>MIME type of the original file; the stream URL requests format=raw, so this is what the server sends.</summary>
+        /// <summary>MIME type of the original file. <see cref="StreamUri"/> requests format=raw, so this is what it sends.</summary>
         public string? ContentType { get; private set; }
         public int DiskNumber { get; private set; }
         public int Track { get; private set; }
         public bool IsFavourite { get; set; }
         public int Duration { get; private set; }
+        /// <summary>Bitrate of the original file in kbps, or 0 if the server didn't say.</summary>
+        public int BitRate { get; private set; }
         public SubsonicApiHelper.StarType Type => SubsonicApiHelper.StarType.Song;
 
         public Song(Child child, Server server) : base(child.Id, server)
@@ -25,6 +28,7 @@
             IsFavourite = child.Starred != null;
             Duration = child.Duration ?? 0;
             ContentType = child.ContentType;
+            BitRate = child.BitRate ?? 0;
             CoverImageUri = server.BuildUri("getCoverArt", ("id", child.CoverArt));
             StreamUri = server.BuildUri("stream", ("id", Id), ("format", "raw"), ("estimateContentLength", "true"));
         }

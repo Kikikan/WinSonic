@@ -38,7 +38,7 @@ public sealed partial class ArtistDetailPage : Page, INotifyPropertyChanged
         if (e.NavigationMode == NavigationMode.Back)
         {
             ConnectedAnimation imageAnimation = ConnectedAnimationService.GetForCurrentView().GetAnimation("BackFromAlbumArtistAnimation");
-            imageAnimation?.TryStart(detailedImage, [coordinatedPanel]);
+            imageAnimation?.TryStart(detailedImage, new List<UIElement> { coordinatedPanel });
         }
         else
         {
@@ -47,7 +47,7 @@ public sealed partial class ArtistDetailPage : Page, INotifyPropertyChanged
                 DetailedObject = info;
 
                 ConnectedAnimation imageAnimation = ConnectedAnimationService.GetForCurrentView().GetAnimation("OpenPictureControlItemAnimation");
-                imageAnimation?.TryStart(detailedImage, [coordinatedPanel]);
+                imageAnimation?.TryStart(detailedImage, new List<UIElement> { coordinatedPanel });
                 shouldAnimate = true;
             }
             else if (e.Parameter is DetailedArtist artist)

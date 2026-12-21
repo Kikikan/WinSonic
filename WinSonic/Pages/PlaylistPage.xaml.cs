@@ -31,12 +31,12 @@ namespace WinSonic.Pages
         {
             InitializeComponent();
             NavigationCacheMode = NavigationCacheMode.Enabled;
-            PlaylistGridTable.Columns = [
+            PlaylistGridTable.Columns = new List<GridTableColumn> {
                 GridTableColumn.For<Playlist>("Name", new GridLength(4, GridUnitType.Star), p => p.Name),
                 GridTableColumn.For<Playlist>("Description", new GridLength(3, GridUnitType.Star), p => p.Comment),
                 GridTableColumn.For<Playlist>("Owner", new GridLength(2, GridUnitType.Star), p => p.Owner),
                 GridTableColumn.For<Playlist>("Tracks", new GridLength(80, GridUnitType.Pixel), p => p.SongCount.ToString(), p => p.SongCount),
-            ];
+            };
             PlaylistGridTable.EmptyText = "No playlists yet. Create one with \u201cAdd to Playlist\u201d in a song's menu.";
             roamingSettings.ServerSettings.ServerChanged += ServerSettings_ServerChanged;
         }

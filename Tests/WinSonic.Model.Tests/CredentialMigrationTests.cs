@@ -89,15 +89,40 @@ public class CredentialMigrationTests
         Assert.Null(store.Read(server.CredentialKey));
     }
 
+    [Fact]
+    public void Changing_another_setting_leaves_the_store_alone()
+    {
+        // Credential Locker is slow enough that writing to it on every change of the streaming quality was felt.
+        var store = new MemoryStore();
+        var group = new ServerSettingGroup { CredentialStore = store };
+        group.AddServer(new Server("Home", "https://music.example.com", "me", "secret"));
+        var nextLaunch = Load(Save(group), store);
+        int accesses = store.Accesses;
+
+        nextLaunch.Servers[0].MaxBitRate = 128;
+        var saved = Save(nextLaunch);
+
+        Assert.Equal(accesses, store.Accesses);
+        Assert.DoesNotContain("secret", saved[0].Keys);
+    }
+
     internal sealed class MemoryStore : ICredentialStore
     {
         private readonly Dictionary<string, string> _secrets = [];
         public bool Broken { get; init; }
 
-        public string? Read(string key) => Broken ? null : _secrets.GetValueOrDefault(key);
+        /// <summary>How often a secret was read or written.</summary>
+        public int Accesses { get; private set; }
+
+        public string? Read(string key)
+        {
+            Accesses++;
+            return Broken ? null : _secrets.GetValueOrDefault(key);
+        }
 
         public bool Write(string key, string secret)
         {
+            Accesses++;
             if (Broken)
             {
                 return false;

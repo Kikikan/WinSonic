@@ -99,7 +99,7 @@ namespace WinSonic.Pages.Control
             set => Select(value);
         }
 
-        public IReadOnlyList<object> SelectedItems => [.. RowList.SelectedItems];
+        public IReadOnlyList<object> SelectedItems => RowList.SelectedItems.ToList();
 
         public delegate void RowEventHandler(object sender, RowEvent e);
         public delegate FlyoutBase? RowRightTapEventHandler(object sender, RowEvent e);
@@ -445,7 +445,7 @@ namespace WinSonic.Pages.Control
         {
             if (args.DropResult == DataPackageOperation.Move)
             {
-                RowsReordered?.Invoke(this, [.. RowList.Items]);
+                RowsReordered?.Invoke(this, RowList.Items.ToList());
             }
         }
 

@@ -26,7 +26,7 @@ public class ApiKeyTests : IDisposable
 
         await SubsonicApiHelper.SignIn(server);
         var songs = await SubsonicApiHelper.GetAllSongs(server);
-        _fake.Extensions.Remove("formPost"); // The key also goes in URLs, for servers without forms.
+        _fake.Extensions!.Remove("formPost"); // The key also goes in URLs, for servers without forms.
         var playlists = await SubsonicApiHelper.GetPlaylists(Server.WithApiKey("Rustonic", _fake.Address, Key));
 
         Assert.Equal(_fake.Username, server.Username);

@@ -54,7 +54,7 @@ namespace WinSonic.Pages
                 var suggestions = mainWindow?.Suggestions;
                 if (suggestions != null)
                 {
-                    albums.AddRange([.. suggestions.Where(s => s.Object is Album).Select(s => (Album)s.Object)]);
+                    albums.AddRange(suggestions.Where(s => s.Object is Album).Select(s => (Album)s.Object));
                 }
             }
             foreach (var album in albums.ToList())

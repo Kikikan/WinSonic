@@ -55,7 +55,7 @@ namespace WinSonic.Pages
                 if (imageAnimation != null)
                 {
                     // Connected animation + coordinated animation
-                    imageAnimation.TryStart(detailedImage, [coordinatedPanel]);
+                    imageAnimation.TryStart(detailedImage, new List<UIElement> { coordinatedPanel });
 
                     ConnectedAnimation backImageAnimation = ConnectedAnimationService.GetForCurrentView().GetAnimation("ArtistToAlbumAnimation");
                     if (backImageAnimation != null && DetailedObject?.BackIconUri != null)

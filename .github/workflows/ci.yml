@@ -1,0 +1,49 @@
+# Builds WinSonic and runs the model tests on every push to master and every pull request.
+# The UI tests are only compiled: they need a deployed app package and an interactive desktop,
+# so they are run locally (see Tests/README.md).
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Model tests
+        run: dotnet test Tests/WinSonic.Model.Tests -c Release --logger trx --results-directory TestResults
+
+      # Signing needs the publisher's certificate, which only the maintainer's machine has.
+      - name: Build the app (x64)
+        run: dotnet build WinSonic/WinSonic.csproj -c Release -p:Platform=x64 -p:AppxPackageSigningEnabled=false
+
+      - name: Build the UI tests
+        run: dotnet build Tests/WinSonic.UITests -c Release
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore

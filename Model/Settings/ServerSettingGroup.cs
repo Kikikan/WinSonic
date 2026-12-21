@@ -13,6 +13,10 @@ namespace WinSonic.Model.Settings
         /// <summary>Where server secrets are kept. When null, they are stored with the other settings.</summary>
         public ICredentialStore? CredentialStore { get; set; }
 
+        // Secrets known to be in the store. Writing one and reading it back takes long enough to be felt, so saving
+        // other settings, such as a server's streaming quality, leaves the store alone.
+        private readonly Dictionary<string, string> _storedSecrets = [];
+
         /// <summary>True when the loaded settings still contain secrets and should be saved again to move them out.</summary>
         public bool NeedsSave { get; private set; }
 
@@ -26,7 +30,12 @@ namespace WinSonic.Model.Settings
                 string key = $"{config["username"]}@{config["address"].Trim().TrimEnd('/')}";
                 // Prefer the credential store; fall back to a secret kept in the settings (written when the store
                 // failed), and finally to the token and salt that versions before the credential store saved.
-                string? secret = CredentialStore?.Read(key) ?? config.GetValueOrDefault("secret");
+                string? secret = CredentialStore?.Read(key);
+                if (secret != null)
+                {
+                    _storedSecrets[key] = secret;
+                }
+                secret ??= config.GetValueOrDefault("secret");
                 if (CredentialStore != null && (config.ContainsKey("password") || config.ContainsKey("secret")))
                 {
                     // The secret is still in the settings: save again to move it to the credential store.
@@ -45,9 +54,14 @@ namespace WinSonic.Model.Settings
                 string secret = server.SerializeCredentials();
                 // Only leave the secret out of the settings once the store has it, so a failure never loses it.
                 bool stored = CredentialStore != null
-                    && CredentialStore.Write(server.CredentialKey, secret)
-                    && CredentialStore.Read(server.CredentialKey) == secret;
-                if (!stored)
+                    && (_storedSecrets.GetValueOrDefault(server.CredentialKey) == secret
+                        || (CredentialStore.Write(server.CredentialKey, secret)
+                            && CredentialStore.Read(server.CredentialKey) == secret));
+                if (stored)
+                {
+                    _storedSecrets[server.CredentialKey] = secret;
+                }
+                else
                 {
                     data["secret"] = secret;
                     NeedsSave = CredentialStore != null;
@@ -103,9 +117,10 @@ namespace WinSonic.Model.Settings
             {
                 return false;
             }
+            newServer.MaxBitRate = oldServer.MaxBitRate; // Editing the connection keeps the streaming quality.
             _servers.RemoveAt(index);
             _servers.Insert(index, newServer);
-            CredentialStore?.Delete(oldServer.CredentialKey);
+            DeleteSecret(oldServer);
             ServerChanged?.Invoke(oldServer, ServerOperation.REMOVED);
             ServerChanged?.Invoke(newServer, ServerOperation.ADDED);
             return true;
@@ -114,8 +129,14 @@ namespace WinSonic.Model.Settings
         public void RemoveServer(Server server)
         {
             _servers.Remove(server);
-            CredentialStore?.Delete(server.CredentialKey);
+            DeleteSecret(server);
             ServerChanged?.Invoke(server, ServerOperation.REMOVED);
+        }
+
+        private void DeleteSecret(Server server)
+        {
+            _storedSecrets.Remove(server.CredentialKey);
+            CredentialStore?.Delete(server.CredentialKey);
         }
 
         public static async Task<List<Server>> TryPing(List<Server> servers)

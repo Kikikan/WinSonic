@@ -1,11 +1,15 @@
 ﻿using System.Net;
 using System.Runtime.ExceptionServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace WinSonic.Model.Api
 {
     public class SubsonicApiHelper
     {
         private static readonly int URL_LIMIT = 2000;
+        private static readonly JsonSerializerOptions RequestJson = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
         /// <summary>Subsonic error code: a required parameter is missing.</summary>
         private const int MissingParameter = 10;
         /// <summary>Subsonic error code: the requested item doesn't exist.</summary>
@@ -149,6 +153,82 @@ namespace WinSonic.Model.Api
             // Fetch the albums in parallel; Task.WhenAll keeps their order.
             var results = await Task.WhenAll(albums.Select(album => GetAlbum(album.Server, album.Id)));
             return [.. results.SelectMany(rs => (rs?.Song ?? []).Select(child => new Song(child, artist.Server)))];
+        }
+
+        /// <summary>
+        /// What to play for a song: the original file, or, above the server's bitrate limit, a stream the server converts.
+        /// The server picks the format where it can (the transcoding extension), and Opus is preferred over MP3.
+        /// </summary>
+        /// <param name="startAt">Where a converted stream should begin, because it can't be sought. Ignored for original files.</param>
+        /// <param name="allowOpus">False when Opus turned out not to play on this device.</param>
+        public static async Task<SongStream> GetStream(Song song, TimeSpan startAt = default, bool allowOpus = true)
+        {
+            int limit = song.Server.MaxBitRate;
+            var original = SongStream.Original(song);
+            if (limit <= 0 || (song.BitRate > 0 && song.BitRate <= limit))
+            {
+                return original;
+            }
+            int seconds = (int)Math.Max(0, startAt.TotalSeconds);
+            var extensions = await song.Server.GetExtensions();
+            if (extensions.Supports("transcoding"))
+            {
+                try
+                {
+                    var decision = await GetTranscodeDecision(song, limit, allowOpus);
+                    if (decision is { CanDirectPlay: false, CanTranscode: true, TranscodeParams: { Length: > 0 } transcodeParams })
+                    {
+                        var uri = song.Server.BuildUri("getTranscodeStream", ("mediaId", song.Id), ("mediaType", "song"),
+                            ("offset", seconds.ToString()), ("transcodeParams", transcodeParams));
+                        return new SongStream(uri, true, decision.TranscodeStream?.Codec, TimeSpan.FromSeconds(seconds), true);
+                    }
+                    if (!decision.CanDirectPlay)
+                    {
+                        ApiLog.Write?.Invoke($"Song {song.Id} can't be converted ({decision.ErrorReason}): playing the original.");
+                    }
+                    return original;
+                }
+                catch (Exception ex)
+                {
+                    ApiLog.Write?.Invoke($"No transcode decision for song {song.Id} ({ex.Message}): asking stream instead.");
+                }
+            }
+            // The classic way. MP3, because here the client can't learn which formats the server offers.
+            bool canSeek = extensions.Supports("transcodeOffset");
+            List<(string, string?)> parameters = [("id", song.Id), ("format", "mp3"), ("maxBitRate", limit.ToString())];
+            if (canSeek && seconds > 0)
+            {
+                parameters.Add(("timeOffset", seconds.ToString()));
+            }
+            return new SongStream(song.Server.BuildUri("stream", [.. parameters]), true, "mp3",
+                TimeSpan.FromSeconds(canSeek ? seconds : 0), canSeek);
+        }
+
+        private static async Task<TranscodeDecision> GetTranscodeDecision(Song song, int limit, bool allowOpus)
+        {
+            List<TranscodingProfile> profiles = [new() { Container = "mp3", AudioCodec = "mp3", Protocol = "http" }];
+            if (allowOpus)
+            {
+                profiles.Insert(0, new() { Container = "ogg", AudioCodec = "opus", Protocol = "http" });
+            }
+            var client = new ClientInfo
+            {
+                Name = "WinSonic",
+                Platform = "Windows",
+                // Bits per second here, unlike stream's maxBitRate.
+                MaxAudioBitrate = limit * 1000,
+                MaxTranscodingAudioBitrate = limit * 1000,
+                // Anything within the limit can be sent as it is.
+                DirectPlayProfiles = [new() { Containers = [], AudioCodecs = [], Protocols = [] }],
+                TranscodingProfiles = profiles,
+            };
+            string body = JsonSerializer.Serialize(client, RequestJson);
+            var parameters = song.Server.GetParameters().Append(("mediaId", song.Id)).Append(("mediaType", "song"));
+            string path = $"rest/getTranscodeDecision?{string.Join('&', parameters.Select(GetParameterString))}";
+            var response = await ApiLog.Call($"POST {path} {body}",
+                () => song.Server.Client.PostAsync(path, new StringContent(body, Encoding.UTF8, "application/json")),
+                SubsonicJson.ReadResponse<TranscodeDecisionSuccessResponse>);
+            return response.TranscodeDecision ?? throw new IllegalResponseException();
         }
 
         /// <summary>The lyrics of a song, or null if the server has none.</summary>

@@ -88,7 +88,7 @@ namespace WinSonic.Pages
             }
             else if (mainWindow != null)
             {
-                artists.AddRange([.. mainWindow.Suggestions.Where(x => x.Object is DetailedArtist).Select(x => (DetailedArtist) x.Object)]);
+                artists.AddRange(mainWindow.Suggestions.Where(x => x.Object is DetailedArtist).Select(x => (DetailedArtist) x.Object));
             }
             foreach (var artist in artists)
             {

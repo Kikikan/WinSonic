@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using System;
+using System.Collections.Generic;
 using WinSonic.Model.Api;
 using WinSonic.Pages.Control;
 using WinSonic.ViewModels;
@@ -22,7 +23,8 @@ namespace WinSonic.Controls
         /// </summary>
         public static void Setup(GridTable table, SongListViewModel list, params GridTableColumn[] columns)
         {
-            table.Columns = [NowPlaying(), .. columns, Favourite(list), Time()];
+            List<GridTableColumn> all = [NowPlaying(), .. columns, Favourite(list), Time()];
+            table.Columns = all;
             table.IsCurrent = item => IsPlaying((Song)item);
 
             list.SongChanged += (_, song) => table.Refresh(song);

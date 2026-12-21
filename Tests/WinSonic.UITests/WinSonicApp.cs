@@ -27,7 +27,7 @@ public sealed class WinSonicApp : IDisposable
     public WinSonicApp()
     {
         // Like gonic, so the app's requests go the way they do with a current server.
-        Server.Extensions = new() { ["formPost"] = [1], ["songLyrics"] = [1], ["transcodeOffset"] = [1] };
+        Server.Extensions = new() { ["formPost"] = [1], ["songLyrics"] = [1], ["transcodeOffset"] = [1], ["transcoding"] = [1] };
         Server.ExtensionsNeedLogin = true;
         try
         {

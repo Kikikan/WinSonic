@@ -26,7 +26,7 @@ namespace WinSonic.Pages.Player
         public QueuePage()
         {
             InitializeComponent();
-            QueueGridTable.Columns = [
+            QueueGridTable.Columns = new List<GridTableColumn> {
                 // First, like in the song tables.
                 new GridTableColumn("", new GridLength(36, GridUnitType.Pixel), item => IsPlaying(item) ? SongTable.NowPlayingGlyph : null)
                 {
@@ -37,7 +37,7 @@ namespace WinSonic.Pages.Player
                 GridTableColumn.For<QueueRow>("Title", new GridLength(1, GridUnitType.Star), row => row.Song.Title),
                 GridTableColumn.For<QueueRow>("Artist", new GridLength(1, GridUnitType.Star), row => row.Song.Artist),
                 GridTableColumn.For<QueueRow>("Album", new GridLength(1, GridUnitType.Star), row => row.Song.Album),
-            ];
+            };
             // By position: the queue can hold the same song twice.
             QueueGridTable.IsCurrent = IsPlaying;
             undoTimer.Tick += (_, _) => HideUndo();

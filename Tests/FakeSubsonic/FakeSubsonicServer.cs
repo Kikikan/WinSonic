@@ -10,12 +10,14 @@ using System.Web;
 namespace FakeSubsonic;
 
 /// <summary>A song in the fake library.</summary>
-public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180);
+public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180,
+    int BitRate = 0);
 
 /// <summary>A request the server received.</summary>
 /// <param name="Query">The decoded parameters, from the URL or from a form (POST).</param>
 /// <param name="Url">The path and query as sent, which is what servers and proxies write to their logs.</param>
-public record FakeRequest(string Path, string Endpoint, NameValueCollection Query, string Method, string Url);
+/// <param name="Body">The content of a JSON request body, or "".</param>
+public record FakeRequest(string Path, string Endpoint, NameValueCollection Query, string Method, string Url, string Body = "");
 
 public enum PostHandling
 {
@@ -48,6 +50,12 @@ public sealed class FakeSubsonicServer : IDisposable
 
     /// <summary>Song id → its lyrics, as the JSON text of a structuredLyrics array.</summary>
     public ConcurrentDictionary<string, string> Lyrics { get; } = new();
+
+    /// <summary>The formats getTranscodeDecision can convert to.</summary>
+    public List<string> TranscodeFormats { get; set; } = ["opus", "mp3"];
+
+    /// <summary>What getTranscodeDecision hands out for getTranscodeStream; full of characters a URL has to escape.</summary>
+    public const string TranscodeParams = "p+/=&? x";
 
     /// <summary>What happens to forms (POST), if a client sends any.</summary>
     public PostHandling PostHandling { get; set; }
@@ -148,12 +156,21 @@ public sealed class FakeSubsonicServer : IDisposable
         string restPrefix = $"{_pathPrefix}/rest/";
         string endpoint = path.StartsWith(restPrefix) ? path[restPrefix.Length..].Replace(".view", "") : "";
         string method = context.Request.HttpMethod;
+        string body = "";
         if (method == "POST" && PostHandling == PostHandling.Accept)
         {
             using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
-            query.Add(HttpUtility.ParseQueryString(reader.ReadToEnd()));
+            string content = reader.ReadToEnd();
+            if (context.Request.ContentType?.StartsWith("application/json") == true)
+            {
+                body = content;
+            }
+            else
+            {
+                query.Add(HttpUtility.ParseQueryString(content));
+            }
         }
-        Requests.Enqueue(new FakeRequest(path, endpoint, query, method, context.Request.RawUrl!));
+        Requests.Enqueue(new FakeRequest(path, endpoint, query, method, context.Request.RawUrl!, body));
         if (method == "POST" && PostHandling == PostHandling.Block)
         {
             context.Response.StatusCode = 405;
@@ -207,6 +224,12 @@ public sealed class FakeSubsonicServer : IDisposable
                     return;
                 }
                 WriteBytes(context, "audio/wav", SilentWav.Value);
+                return;
+            case "getTranscodeStream":
+                WriteBytes(context, "audio/wav", SilentWav.Value);
+                return;
+            case "getTranscodeDecision":
+                WriteJson(context, "ok", new() { ["transcodeDecision"] = TranscodeDecision(body) });
                 return;
             case "getCoverArt":
                 context.Response.StatusCode = 404;
@@ -294,6 +317,21 @@ public sealed class FakeSubsonicServer : IDisposable
         _ => [], // ping, scrobble, star, ...: an empty "ok" response
     };
 
+    // Converts to the first requested format this server has, like real servers.
+    private JsonObject TranscodeDecision(string clientInfo)
+    {
+        string? codec = JsonNode.Parse(clientInfo)!["transcodingProfiles"]!.AsArray()
+            .Select(profile => (string)profile!["audioCodec"]!)
+            .FirstOrDefault(TranscodeFormats.Contains);
+        var decision = new JsonObject { ["canDirectPlay"] = false, ["canTranscode"] = codec != null };
+        if (codec != null)
+        {
+            decision["transcodeParams"] = TranscodeParams;
+            decision["transcodeStream"] = new JsonObject { ["protocol"] = "http", ["container"] = codec, ["codec"] = codec };
+        }
+        return decision;
+    }
+
     // Albums and artists follow from the songs.
     private static string ArtistId(string artist) => "artist-" + artist;
     private static string AlbumId(FakeSong song) => $"album-{song.Artist}-{song.Album}";
@@ -303,6 +341,7 @@ public sealed class FakeSubsonicServer : IDisposable
 
     private static JsonObject SongJson(FakeSong song) => new()
     {
+        ["bitRate"] = song.BitRate > 0 ? song.BitRate : null,
         ["id"] = song.Id, ["isDir"] = false, ["title"] = song.Title, ["artist"] = song.Artist, ["album"] = song.Album,
         ["artistId"] = ArtistId(song.Artist), ["albumId"] = AlbumId(song), ["played"] = "",
         ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = "audio/wav", ["suffix"] = "wav",

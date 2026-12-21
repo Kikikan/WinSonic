@@ -13,6 +13,8 @@ namespace WinSonic.Model
         /// <summary>The account. With an API key, it is only known once <see cref="SubsonicApiHelper.SignIn"/> asked the server.</summary>
         public string Username { get; private set; }
         public bool Enabled { get; set; } = true;
+        /// <summary>The server converts songs above this bitrate (kbps) before sending them; 0 streams the original files.</summary>
+        public int MaxBitRate { get; set; }
         public string Description => $"{Address} ({Username}{(UsesApiKey ? ", API key" : "")})";
         /// <summary>Identifies this server's secret in the credential store.</summary>
         public string CredentialKey => $"{Username}@{Address}";
@@ -73,6 +75,7 @@ namespace WinSonic.Model
             Address = NormalizeAddress(data["address"]);
             Username = data["username"];
             Enabled = !data.TryGetValue("enabled", out var enabled) || bool.Parse(enabled);
+            MaxBitRate = data.TryGetValue("maxBitRate", out var limit) && int.TryParse(limit, out int kbps) && kbps > 0 ? kbps : 0;
             if (secret != null && secret.StartsWith("k:"))
             {
                 _apiKey = secret[2..];
@@ -140,7 +143,8 @@ namespace WinSonic.Model
                 ["name"] = Name,
                 ["address"] = Address,
                 ["username"] = Username,
-                ["enabled"] = Enabled.ToString()
+                ["enabled"] = Enabled.ToString(),
+                ["maxBitRate"] = MaxBitRate.ToString()
             };
         }
 

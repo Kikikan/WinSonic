@@ -21,6 +21,11 @@
                         <FontIcon Glyph="&#xE76E;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Playback" Tag="WinSonic.Pages.Settings.PlaybackSettingsPage">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8D6;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Servers" Tag="WinSonic.Pages.Settings.ServerSettingsPage">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE977;" />

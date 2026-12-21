@@ -12,6 +12,9 @@
 dotnet test Tests/WinSonic.Model.Tests
 ```
 
+GitHub Actions runs them on every push to master and every pull request (`.github/workflows/ci.yml`), and also builds
+the app and the UI test project. The UI tests themselves only run locally.
+
 ## UI tests
 
 1. Deploy the current build: `powershell -File Tests/deploy-dev.ps1`. It builds x64 Debug and registers the

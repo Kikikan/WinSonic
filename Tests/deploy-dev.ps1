@@ -3,7 +3,7 @@
 # Closes WinSonic if it's running. Never uninstalls the package, which would delete its settings.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$out = Join-Path $root 'WinSonic\bin\x64\Debug\net8.0-windows10.0.19041.0'
+$out = Join-Path $root 'WinSonic\bin\x64\Debug\net11.0-windows10.0.19041.0'
 $layout = Join-Path $out 'AppX'
 
 dotnet build "$root\WinSonic\WinSonic.csproj" -c Debug -p:Platform=x64

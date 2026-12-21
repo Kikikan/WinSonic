@@ -2,7 +2,7 @@
 
   <!-- View models without any Windows UI dependency, so they can be unit tested like the Model. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
