@@ -77,6 +77,28 @@ public sealed class QueueTests(WinSonicApp app) : IClassFixture<WinSonicApp>
     }
 
     [Fact]
+    public async Task Lyrics_follow_the_song_and_clicking_a_line_plays_from_there()
+    {
+        app.Server.Lyrics["song-0007"] = """
+            [{"lang":"xxx","synced":true,"line":[{"start":0,"value":"First line"},{"start":50000,"value":"Second line"},{"start":100000,"value":"Third line"}]}]
+            """;
+        await PlayAndQueue("Test Song 0007", "Test Song 0008");
+        app.OpenQueue();
+        app.OpenPage("Lyrics");
+        AssertCurrentLine("First line");
+
+        app.ClickText("Second line");
+        AssertCurrentLine("Second line");
+
+        app.Click("NextButton");
+        Assert.True(Retry.WhileNull(() => app.FindInAnyWindow("This song has no lyrics on the server."), TimeSpan.FromSeconds(10)).Success,
+            "The next song still shows lyrics.");
+
+        void AssertCurrentLine(string line) => Assert.True(
+            Retry.WhileNull(() => app.FindInAnyWindow($"{line}, Current line"), TimeSpan.FromSeconds(10)).Success, $"'{line}' is not highlighted.");
+    }
+
+    [Fact]
     public async Task Shuffling_the_queue_keeps_the_playing_song_playing()
     {
         // Rearranging the queue (shuffle, or dragging songs) must move the other songs around the one Windows is

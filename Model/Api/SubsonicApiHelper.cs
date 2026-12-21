@@ -8,12 +8,28 @@ namespace WinSonic.Model.Api
         private static readonly int URL_LIMIT = 2000;
         /// <summary>Subsonic error code: a required parameter is missing.</summary>
         private const int MissingParameter = 10;
+        /// <summary>Subsonic error code: the requested item doesn't exist.</summary>
+        private const int NotFound = 70;
         private SubsonicApiHelper() { }
 
         /// <summary>Checks the connection and credentials; throws if the server can't be reached or reports an error.</summary>
         public static Task<SubsonicSuccessResponse> Ping(Server server)
         {
             return Execute<SubsonicSuccessResponse>(server, "/rest/ping", []);
+        }
+
+        /// <summary>
+        /// Checks a new server's connection and credentials, like <see cref="Ping"/>. With an API key, it also asks the
+        /// server whose key it is, which sets <see cref="Server.Username"/>.
+        /// </summary>
+        public static async Task SignIn(Server server)
+        {
+            await Ping(server);
+            if (server.UsesApiKey)
+            {
+                var info = await Execute<GetTokenInfoSuccessResponse>(server, "/rest/tokenInfo", []);
+                server.SetUsername(info.TokenInfo?.Username ?? "");
+            }
         }
 
         /// <summary>Asks the server which extensions it supports. Use <see cref="Server.GetExtensions"/>, which remembers the answer.</summary>
@@ -133,6 +149,32 @@ namespace WinSonic.Model.Api
             // Fetch the albums in parallel; Task.WhenAll keeps their order.
             var results = await Task.WhenAll(albums.Select(album => GetAlbum(album.Server, album.Id)));
             return [.. results.SelectMany(rs => (rs?.Song ?? []).Select(child => new Song(child, artist.Server)))];
+        }
+
+        /// <summary>The lyrics of a song, or null if the server has none.</summary>
+        public static async Task<SongLyrics?> GetLyrics(Song song)
+        {
+            var extensions = await song.Server.GetExtensions();
+            try
+            {
+                if (!extensions.Supports("songLyrics") && !extensions.Supports("songLyrics", 2))
+                {
+                    // Classic servers only have plain text, found by name.
+                    var plain = await Execute<GetLyricsSuccessResponse>(song.Server, "/rest/getLyrics", [("artist", song.Artist), ("title", song.Title)]);
+                    return SongLyrics.FromText(plain.Lyrics?.Value);
+                }
+                List<(string, string)> parameters = [("id", song.Id)];
+                if (extensions.Supports("songLyrics", 2))
+                {
+                    parameters.Add(("enhanced", "true")); // Word times.
+                }
+                var response = await Execute<GetLyricsBySongIdSuccessResponse>(song.Server, "/rest/getLyricsBySongId", parameters);
+                return SongLyrics.Best(response.LyricsList?.StructuredLyrics);
+            }
+            catch (SubsonicApiException ex) when (ex.Code == NotFound)
+            {
+                return null;
+            }
         }
 
         /// <param name="submission">false: "now playing" notification only. true: records the play (play count, last.fm/ListenBrainz scrobble).</param>

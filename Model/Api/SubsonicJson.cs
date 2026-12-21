@@ -28,7 +28,7 @@ namespace WinSonic.Model.Api
                 if (response.TryGetProperty("status", out var status) && status.ValueEquals("failed"))
                 {
                     var error = response.Deserialize<SubsonicFailureResponse>(Options)?.Error;
-                    throw new SubsonicApiException(error?.Code ?? 0, error?.Message ?? "The server reported an error.");
+                    throw new SubsonicApiException(error?.Code ?? 0, error?.Message ?? "The server reported an error.", error?.HelpUrl);
                 }
                 var result = response.Deserialize<T>(Options) ?? throw new IllegalResponseException();
                 ApiLog.UnreadableValues.SetSource(response.GetRawText);

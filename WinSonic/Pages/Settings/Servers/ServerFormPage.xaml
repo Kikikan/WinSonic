@@ -32,6 +32,15 @@
                            Style="{StaticResource SubtitleTextBlockStyle}" 
                            Margin="0 0 0 8"/>
 
+                <RadioButtons x:Name="SignInMethodRadioButtons"
+                              Header="Sign in with"
+                              SelectedIndex="0"
+                              SelectionChanged="SignInMethod_SelectionChanged"
+                              IsEnabled="{x:Bind IsServerEditable, Mode=OneWay}">
+                    <x:String>Password</x:String>
+                    <x:String>API key</x:String>
+                </RadioButtons>
+
                 <TextBox x:Name="UsernameTextBox" 
                          Header="Username" 
                          PlaceholderText="Username" 
@@ -60,6 +69,9 @@
                                       Height="16"/>
                     </Grid>
                 </Button>
+
+                <!-- In the page, not a flyout: a flyout closes when the window loses focus, and the message was missed. -->
+                <InfoBar x:Name="ConnectionInfoBar" IsOpen="False" IsClosable="False" Title="Connection test"/>
             </StackPanel>
 
             <Grid Margin="0 24 0 24">

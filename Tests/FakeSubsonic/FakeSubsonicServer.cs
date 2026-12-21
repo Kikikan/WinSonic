@@ -46,8 +46,17 @@ public sealed class FakeSubsonicServer : IDisposable
     /// <summary>The OpenSubsonic extensions and their versions; null for a classic Subsonic server, which answers with 404.</summary>
     public Dictionary<string, int[]>? Extensions { get; set; }
 
+    /// <summary>Song id → its lyrics, as the JSON text of a structuredLyrics array.</summary>
+    public ConcurrentDictionary<string, string> Lyrics { get; } = new();
+
     /// <summary>What happens to forms (POST), if a client sends any.</summary>
     public PostHandling PostHandling { get; set; }
+
+    /// <summary>An API key that signs in as <see cref="Username"/>, for servers with the apiKeyAuthentication extension.</summary>
+    public string? ApiKey { get; set; }
+
+    /// <summary>Refuse passwords and tokens, like Rustonic, which only takes API keys.</summary>
+    public bool OnlyApiKeys { get; set; }
 
     /// <summary>Ask for the login even where the contract says not to, like gonic does for getOpenSubsonicExtensions.</summary>
     public bool ExtensionsNeedLogin { get; set; }
@@ -166,7 +175,7 @@ public sealed class FakeSubsonicServer : IDisposable
             WriteBytes(context, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(raw));
             return;
         }
-        if (endpoint == "getOpenSubsonicExtensions" && (!ExtensionsNeedLogin || IsAuthenticated(query)))
+        if (endpoint == "getOpenSubsonicExtensions" && (!ExtensionsNeedLogin || CheckLogin(query) == null))
         {
             if (Extensions == null)
             {
@@ -182,14 +191,9 @@ public sealed class FakeSubsonicServer : IDisposable
             });
             return;
         }
-        if (query["u"] == null)
+        if (CheckLogin(query) is JsonObject refusal)
         {
-            WriteJson(context, "failed", Failed(10, "Required parameter 'u' is missing"));
-            return;
-        }
-        if (!IsAuthenticated(query))
-        {
-            WriteJson(context, "failed", Failed(40, "Wrong username or password"));
+            WriteJson(context, "failed", refusal);
             return;
         }
         switch (endpoint)
@@ -209,6 +213,26 @@ public sealed class FakeSubsonicServer : IDisposable
                 return;
         }
         WriteJson(context, "ok", Body(endpoint, query));
+    }
+
+    /// <summary>The error for a request whose login is missing or wrong, or null if it is signed in.</summary>
+    private JsonObject? CheckLogin(NameValueCollection query)
+    {
+        bool legacy = new[] { "u", "p", "t", "s" }.Any(name => query[name] != null);
+        if (query["apiKey"] is string key)
+        {
+            return legacy ? Failed(43, "Multiple conflicting authentication mechanisms provided")
+                : key != ApiKey ? Failed(44, "Invalid API key")
+                : null;
+        }
+        if (OnlyApiKeys && legacy)
+        {
+            return Failed(query["p"] != null ? 42 : 41, "Token authentication is not supported. Create an API key on your account page.",
+                helpUrl: "http://localhost/account");
+        }
+        return query["u"] == null ? Failed(10, "Required parameter 'u' is missing")
+            : !IsAuthenticated(query) ? Failed(40, "Wrong username or password")
+            : null;
     }
 
     private bool IsAuthenticated(NameValueCollection query)
@@ -237,6 +261,7 @@ public sealed class FakeSubsonicServer : IDisposable
         {
             ["album"] = With(AlbumJson(Albums.First(a => a.Key.Id == query["id"])), "song", Songs.Where(s => AlbumId(s) == query["id"]).Select(SongJson)),
         },
+        "tokenInfo" => new() { ["tokenInfo"] = new JsonObject { ["username"] = Username } },
         "getAlbumInfo2" => new() { ["albumInfo"] = new JsonObject { ["notes"] = "Album notes" } },
         "getArtists" => new()
         {
@@ -260,6 +285,11 @@ public sealed class FakeSubsonicServer : IDisposable
             {
                 ["song"] = Array(Songs.Take(1).Select(s => { var song = SongJson(s); song["starred"] = "2025-01-02T03:04:05.123456789Z"; return song; })),
             },
+        },
+        // Like gonic, null instead of an empty list for a song without lyrics.
+        "getLyricsBySongId" => new()
+        {
+            ["lyricsList"] = new JsonObject { ["structuredLyrics"] = Lyrics.TryGetValue(query["id"] ?? "", out string? lyrics) ? JsonNode.Parse(lyrics) : null },
         },
         _ => [], // ping, scrobble, star, ...: an empty "ok" response
     };
@@ -313,8 +343,15 @@ public sealed class FakeSubsonicServer : IDisposable
 
     private static int Int(string name, NameValueCollection query, int fallback) => int.TryParse(query[name], out int v) ? v : fallback;
 
-    private static JsonObject Failed(int code, string message) =>
-        new() { ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
+    private static JsonObject Failed(int code, string message, string? helpUrl = null)
+    {
+        var error = new JsonObject { ["code"] = code, ["message"] = message };
+        if (helpUrl != null)
+        {
+            error["helpUrl"] = helpUrl;
+        }
+        return new() { ["error"] = error };
+    }
 
     private static void WriteJson(HttpListenerContext context, string status, JsonObject body)
     {

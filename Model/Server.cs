@@ -10,14 +10,16 @@ namespace WinSonic.Model
         public string Name { get; private set; }
         /// <summary>Server URL without a trailing slash, e.g. https://example.com/navidrome</summary>
         public string Address { get; private set; }
+        /// <summary>The account. With an API key, it is only known once <see cref="SubsonicApiHelper.SignIn"/> asked the server.</summary>
         public string Username { get; private set; }
         public bool Enabled { get; set; } = true;
-        public string Description => $"{Address} ({Username})";
+        public string Description => $"{Address} ({Username}{(UsesApiKey ? ", API key" : "")})";
         /// <summary>Identifies this server's secret in the credential store.</summary>
         public string CredentialKey => $"{Username}@{Address}";
 
-        // Either the password is known (preferred: a fresh salt can be used per request),
-        // or only a token and salt saved by an older version of the app.
+        // An API key, or else the password (a fresh salt can be used per request),
+        // or else only a token and salt saved by an older version of the app.
+        private readonly string? _apiKey;
         private readonly string? _password;
         private readonly string? _legacyToken;
         private readonly string? _legacySalt;
@@ -35,12 +37,26 @@ namespace WinSonic.Model
             InitClient();
         }
 
+        /// <summary>A server that is signed in to with an API key (the OpenSubsonic apiKeyAuthentication extension) instead of a password.</summary>
+        public static Server WithApiKey(string name, string uri, string apiKey) => new(name, uri, apiKey);
+
+        private Server(string name, string uri, string apiKey)
+        {
+            Name = name;
+            Address = NormalizeAddress(uri);
+            Username = "";
+            _apiKey = apiKey.Trim();
+            _sessionAuth = CreateAuth();
+            InitClient();
+        }
+
         /// <summary>Creates a server with new connection details that keeps the credentials of <paramref name="credentialsFrom"/>.</summary>
         public Server(string name, string uri, string username, Server credentialsFrom)
         {
             Name = name;
             Address = NormalizeAddress(uri);
-            Username = username;
+            Username = credentialsFrom.UsesApiKey ? credentialsFrom.Username : username;
+            _apiKey = credentialsFrom._apiKey;
             _password = credentialsFrom._password;
             _legacyToken = credentialsFrom._legacyToken;
             _legacySalt = credentialsFrom._legacySalt;
@@ -57,7 +73,11 @@ namespace WinSonic.Model
             Address = NormalizeAddress(data["address"]);
             Username = data["username"];
             Enabled = !data.TryGetValue("enabled", out var enabled) || bool.Parse(enabled);
-            if (secret != null && secret.StartsWith("p:"))
+            if (secret != null && secret.StartsWith("k:"))
+            {
+                _apiKey = secret[2..];
+            }
+            else if (secret != null && secret.StartsWith("p:"))
             {
                 _password = secret[2..];
             }
@@ -74,6 +94,12 @@ namespace WinSonic.Model
             _sessionAuth = CreateAuth();
             InitClient();
         }
+
+        /// <summary>Signs in with an API key rather than a username and password.</summary>
+        public bool UsesApiKey => _apiKey != null;
+
+        /// <summary>Sets the account an API key belongs to, as the server reported it.</summary>
+        internal void SetUsername(string username) => Username = username;
 
         /// <summary>Forms (POST) don't get through to this server although it supports them, e.g. because of a proxy.</summary>
         internal bool RejectsPost { get; set; }
@@ -120,7 +146,9 @@ namespace WinSonic.Model
 
         public string SerializeCredentials()
         {
-            return _password != null ? $"p:{_password}" : $"t:{_legacyToken}:{_legacySalt}";
+            return _apiKey != null ? $"k:{_apiKey}"
+                : _password != null ? $"p:{_password}"
+                : $"t:{_legacyToken}:{_legacySalt}";
         }
 
         /// <summary>Parameters for the one request that works without logging in, getOpenSubsonicExtensions.</summary>
@@ -142,11 +170,20 @@ namespace WinSonic.Model
 
         private List<(string, string)> AuthParameters(string token, string salt)
         {
+            if (_apiKey != null)
+            {
+                // The username must not be sent with a key: servers answer that with error 43.
+                return [("c", "winsonic"), ("apiKey", _apiKey), ("v", "1.16.1")];
+            }
             return [("c", "winsonic"), ("u", Username), ("t", token), ("s", salt), ("v", "1.16.1")];
         }
 
         private (string Token, string Salt) CreateAuth()
         {
+            if (_apiKey != null)
+            {
+                return ("", "");
+            }
             if (_password == null)
             {
                 return (_legacyToken ?? "", _legacySalt ?? "");

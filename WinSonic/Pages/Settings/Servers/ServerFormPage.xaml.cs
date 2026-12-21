@@ -70,6 +70,22 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
             NameTextBox.Text = server.Name;
             URLTextBox.Text = server.Address;
             UsernameTextBox.Text = server.Username;
+            SignInMethodRadioButtons.SelectedIndex = server.UsesApiKey ? 1 : 0;
+            // Left empty, the saved password or key is kept.
+            PasswordTextBox.PlaceholderText = "Unchanged";
+        }
+    }
+
+    private bool UsesApiKey => SignInMethodRadioButtons.SelectedIndex == 1;
+
+    private void SignInMethod_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // With a key, the server says whose it is.
+        UsernameTextBox.Visibility = UsesApiKey ? Visibility.Collapsed : Visibility.Visible;
+        PasswordTextBox.Header = UsesApiKey ? "API key" : "Password";
+        if (oldServer == null)
+        {
+            PasswordTextBox.PlaceholderText = UsesApiKey ? "Created on the server's web page" : "Password";
         }
     }
 
@@ -80,19 +96,30 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
         TestConnectionButton.IsEnabled = false;
         TestConnectionText.Visibility = Visibility.Collapsed;
         IsConnectionSuccessful = false;
+        ConnectionInfoBar.IsOpen = false;
         string messageText;
+        string? helpUrl = null;
         try
         {
-            if (oldServer == null || !string.IsNullOrEmpty(PasswordTextBox.Password))
+            bool keepSecret = oldServer != null && oldServer.UsesApiKey == UsesApiKey && string.IsNullOrEmpty(PasswordTextBox.Password);
+            if (keepSecret)
             {
-                server = new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, PasswordTextBox.Password);
+                server = new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, oldServer!);
+            }
+            else if (UsesApiKey)
+            {
+                if (string.IsNullOrWhiteSpace(PasswordTextBox.Password))
+                {
+                    throw new ArgumentException("Enter the API key.");
+                }
+                server = Server.WithApiKey(NameTextBox.Text, URLTextBox.Text, PasswordTextBox.Password);
             }
             else
             {
-                server = new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, oldServer);
+                server = new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, PasswordTextBox.Password);
             }
-            await SubsonicApiHelper.Ping(server);
-            messageText = "The connection was successful.";
+            await SubsonicApiHelper.SignIn(server);
+            messageText = server.UsesApiKey ? $"The connection was successful. Signed in as {server.Username}." : "The connection was successful.";
             var extensions = await server.GetExtensions();
             if (extensions.Names.Count > 0)
             {
@@ -103,6 +130,15 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
         catch (SubsonicApiException ex)
         {
             messageText = $"Subsonic error: {ex.Message}";
+            if (ex.Code is 41 or 42 && !UsesApiKey)
+            {
+                messageText += "\nThis server wants an API key: choose \u201cAPI key\u201d under \u201cSign in with\u201d.";
+            }
+            helpUrl = ex.HelpUrl;
+        }
+        catch (ArgumentException ex)
+        {
+            messageText = ex.Message;
         }
         catch (TaskCanceledException)
         {
@@ -123,19 +159,13 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
             }
         }
 
-        TextBlock flyoutText = new()
-        {
-            Text = messageText,
-            TextWrapping = TextWrapping.Wrap,
-            Padding = new Thickness(10)
-        };
-
-        Flyout flyout = new()
-        {
-            Content = flyoutText
-        };
-
-        flyout.ShowAt((FrameworkElement)sender);
+        ConnectionInfoBar.Severity = IsConnectionSuccessful ? InfoBarSeverity.Success : InfoBarSeverity.Error;
+        ConnectionInfoBar.Message = messageText;
+        ConnectionInfoBar.ActionButton =
+            Uri.TryCreate(helpUrl, UriKind.Absolute, out var help) && (help.Scheme == Uri.UriSchemeHttps || help.Scheme == Uri.UriSchemeHttp)
+                ? new HyperlinkButton { Content = "Open the server's help page", NavigateUri = help }
+                : null;
+        ConnectionInfoBar.IsOpen = true;
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -175,6 +205,8 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
             URLTextBox.Text = "";
             UsernameTextBox.Text = "";
             PasswordTextBox.Password = "";
+            SignInMethodRadioButtons.SelectedIndex = 0;
+            ConnectionInfoBar.IsOpen = false;
             IsServerEditable = true;
             IsConnectionSuccessful = false;
 
@@ -198,6 +230,7 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
     {
         IsServerEditable = true;
         IsConnectionSuccessful = false;
+        ConnectionInfoBar.IsOpen = false;
         if (oldServer != null)
         {
             Frame.GoBack();

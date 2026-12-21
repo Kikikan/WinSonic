@@ -9,6 +9,7 @@ A modern music streaming client for Windows, compatible with the Subsonic API an
 * **Subsonic API Compatibility**: Stream music from any Subsonic-compatible server.
 * **WinUI3 Interface**: Crisp, native Windows 11 look-and-feel with Fluent design.
 * **Playlists & Queue Management**: Listen to playlists and queue tracks on the fly.
+* **Synced Lyrics**: Lyrics follow the song, word by word if the server supports it. Click a line to play from there.
 * **Gapless Playback**: Experience uninterrupted listening between tracks.
 * **Media Controls**: System media transport controls, global hotkeys, and taskbar integration.
 * **Themes**: Light and dark themes based on system preference.
@@ -57,7 +58,7 @@ Alternatively, clone and build from source. Use Visual Studio for development.
 ## ▶️ Usage
 
 1. **Server Management**:
-   * Go to **Servers** → **Add**. Enter your Subsonic server URL, username, and password.
+   * Go to **Servers** → **Add**. Enter your Subsonic server URL, username, and password. For servers with API keys (the OpenSubsonic `apiKeyAuthentication` extension), choose **API key** under **Sign in with** and paste a key created on the server instead.
    * Use **Servers** → **Edit** to manage added servers.
 3. **Browse Library**:
    * Navigate your music by Albums, Artists, or Genres.

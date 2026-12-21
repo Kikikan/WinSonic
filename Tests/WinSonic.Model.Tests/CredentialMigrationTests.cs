@@ -89,7 +89,7 @@ public class CredentialMigrationTests
         Assert.Null(store.Read(server.CredentialKey));
     }
 
-    private sealed class MemoryStore : ICredentialStore
+    internal sealed class MemoryStore : ICredentialStore
     {
         private readonly Dictionary<string, string> _secrets = [];
         public bool Broken { get; init; }
