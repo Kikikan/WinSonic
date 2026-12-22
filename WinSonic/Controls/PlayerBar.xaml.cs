@@ -14,7 +14,7 @@ namespace WinSonic.Controls
 {
     /// <summary>
     /// Playback controls for music: previous, play/pause, next, shuffle, repeat, a seek bar with times, the playing
-    /// song's heart and the volume. <see cref="Compact"/> leaves out all but the transport and seek bar.
+    /// song's heart and the volume. While the radio is on, there is also a button to stop it. <see cref="Compact"/> leaves out all but the transport and seek bar.
     /// </summary>
     public sealed partial class PlayerBar : UserControl
     {
@@ -122,10 +122,13 @@ namespace WinSonic.Controls
         private void UpdateButtons()
         {
             bool hasQueue = player.Queue.Count > 0;
-            PlayPauseButton.IsEnabled = hasQueue;
+            bool radio = player.CurrentStation != null;
+            PlayPauseButton.IsEnabled = hasQueue || radio;
             PreviousButton.IsEnabled = player.CurrentSong != null;
             NextButton.IsEnabled = player.CurrentSong != null;
-            ShuffleButton.IsEnabled = hasQueue;
+            ShuffleButton.IsEnabled = hasQueue && !radio;
+            RepeatButton.IsEnabled = !radio;
+            StopRadioButton.Visibility = radio ? Visibility.Visible : Visibility.Collapsed;
             SeekSlider.IsEnabled = player.CurrentSong != null;
         }
 
@@ -174,7 +177,7 @@ namespace WinSonic.Controls
         private void UpdatePosition()
         {
             var duration = player.Duration;
-            DurationText.Text = Format(duration);
+            DurationText.Text = player.CurrentStation != null ? "Live" : Format(duration);
             if (seekGesture.IsActive || DateTime.UtcNow < showSeekTargetUntil)
             {
                 return; // Show where the user is going, not where the song is.
@@ -211,6 +214,7 @@ namespace WinSonic.Controls
         private void PlayPauseButton_Click(object sender, RoutedEventArgs e) => player.TogglePlayPause();
         private void PreviousButton_Click(object sender, RoutedEventArgs e) => player.Previous();
         private void NextButton_Click(object sender, RoutedEventArgs e) => player.Next();
+        private void StopRadioButton_Click(object sender, RoutedEventArgs e) => player.StopRadio();
         private void ShuffleButton_Click(object sender, RoutedEventArgs e) => player.ShuffleUpcoming();
         private void MuteButton_Click(object sender, RoutedEventArgs e) => player.MediaPlayer.IsMuted = !player.MediaPlayer.IsMuted;
 

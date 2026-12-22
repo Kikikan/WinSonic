@@ -23,15 +23,11 @@
                 <ColumnDefinition Width="2*"/>
             </Grid.ColumnDefinitions>
             <StackPanel x:Name="CurrentSongPanel" Grid.Column="0" Margin="0 0 36 0">
-                <Image x:Name="Image" Stretch="Uniform" HorizontalAlignment="Center">
-                    <Image.Source>
-                        <BitmapImage UriSource="{x:Bind Song.CoverImageUri, Mode=OneWay}"/>
-                    </Image.Source>
-                </Image>
+                <Image x:Name="Image" Stretch="Uniform" HorizontalAlignment="Center"/>
                 <StackPanel Grid.Row="1" VerticalAlignment="Top">
-                    <TextBlock Text="{x:Bind Song.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="{x:Bind Song.Artist, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="{x:Bind Song.Album, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{x:Bind NowPlaying.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{x:Bind NowPlaying.Album, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"/>
                 </StackPanel>
             </StackPanel>
             <Grid Grid.Column="1">

@@ -29,6 +29,8 @@ public sealed class WinSonicApp : IDisposable
         // Like gonic, so the app's requests go the way they do with a current server.
         Server.Extensions = new() { ["formPost"] = [1], ["songLyrics"] = [1], ["transcodeOffset"] = [1], ["transcoding"] = [1] };
         Server.ExtensionsNeedLogin = true;
+        Server.Stations!.Add(new FakeStation("station-1", "Test Station", Server.LiveStationUrl));
+        Server.StationTitle = "Test Artist - Live Song";
         try
         {
             App = Application.LaunchStoreApp(AppUserModelId, $"--ui-test-server={Server.Address}");
@@ -55,6 +57,7 @@ public sealed class WinSonicApp : IDisposable
         MainWindow.SetForeground();
         var item = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByName(name)), TimeSpan.FromSeconds(10)).Result;
         Assert.True(item != null, $"No '{name}' navigation item. Named elements: {DescribeNamedElements()}");
+        WaitUntilSettled(item);
         item.Click();
     }
 

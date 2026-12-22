@@ -11,6 +11,7 @@ A modern music streaming client for Windows, compatible with the Subsonic API an
 * **Playlists & Queue Management**: Listen to playlists and queue tracks on the fly.
 * **Synced Lyrics**: Lyrics follow the song, word by word if the server supports it. Click a line to play from there.
 * **Streaming Quality**: Choose a quality per server to use less data: the server converts larger songs while streaming (Opus or MP3).
+* **Internet Radio**: Play the stations your server lists, with the current track's title, and manage them.
 * **Gapless Playback**: Experience uninterrupted listening between tracks.
 * **Media Controls**: System media transport controls, global hotkeys, and taskbar integration.
 * **Themes**: Light and dark themes based on system preference.
@@ -68,6 +69,7 @@ Alternatively, clone and build from source. Use Visual Studio for development.
 5. **Play Music**:
    * Double-click on the track or right-click, then use the ▶️ button to start playback.
    * Create a music queue on the fly; insert the next song or append it to the end of the queue.
+   * On the **Radio** page, double-click a station to play it. The queue is kept: stop the radio to return to it. Adding, editing and deleting stations is hidden if the server says your account is not an administrator.
    * To view the **Now Playing** queue, click on the currently playing song next to the media controls.
 
 ---

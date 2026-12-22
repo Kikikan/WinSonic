@@ -3,6 +3,7 @@ using H.NotifyIcon;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
@@ -16,6 +17,7 @@ using WinRT.Interop;
 using WinSonic.Model.Api;
 using WinSonic.Pages;
 using WinSonic.Pages.Details;
+using WinSonic.Player;
 using WinSonic.ViewModel;
 
 // To learn more about WinUI, the WinUI project structure,
@@ -39,7 +41,7 @@ namespace WinSonic
         private void OnPropertyChanged(string propertyName) =>
             DispatcherQueue.TryEnqueue(() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName)));
 
-        public Song? Song { get; private set; }
+        public NowPlayingInfo? NowPlaying { get; private set; }
         public ICommand ShowWindowCommand { get; }
         public ICommand DoubleClickCommand { get; }
         public ICommand? CancelCloseCommand { get; }
@@ -63,7 +65,8 @@ namespace WinSonic
             ExitApplicationCommand = new RelayCommand(ExitApplication);
             DoubleClickCommand = new RelayCommand(DoubleClick);
 
-            App.Current.Player.CurrentSongChanged += Player_CurrentSongChanged;
+            App.Current.Player.NowPlayingChanged += Player_NowPlayingChanged;
+            App.Current.Player.RadioFailed += (_, message) => ShowNotice(message, "Radio");
             noticeTimer.Tick += (_, _) => { noticeTimer.Stop(); NoticeInfoBar.IsOpen = false; };
             // Preview: the shortcuts work wherever the focus is, even in a list that would use the key itself.
             MainGrid.PreviewKeyDown += MainGrid_PreviewKeyDown;
@@ -73,8 +76,9 @@ namespace WinSonic
         private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(8) };
 
         /// <summary>Shows a problem without blocking the window, e.g. "Could not reach the server". It closes by itself.</summary>
-        public void ShowNotice(string message)
+        public void ShowNotice(string message, string title = "Connection problem")
         {
+            NoticeInfoBar.Title = title;
             NoticeInfoBar.Message = message;
             NoticeInfoBar.IsOpen = true;
             noticeTimer.Stop();
@@ -123,10 +127,16 @@ namespace WinSonic
             e.Handled = true;
         }
 
-        private void Player_CurrentSongChanged(object? sender, Song? song)
+        private void Player_NowPlayingChanged(object? sender, EventArgs e)
         {
-            Song = song;
-            OnPropertyChanged(nameof(Song));
+            var cover = NowPlaying?.Cover;
+            NowPlaying = App.Current.Player.NowPlaying;
+            // Only when it changes: a new track on a station keeps the picture.
+            if (NowPlaying?.Cover != cover)
+            {
+                CoverImage.Source = NowPlaying?.Cover is Uri uri ? new BitmapImage(uri) : null;
+            }
+            OnPropertyChanged(nameof(NowPlaying));
         }
 
         private async void Grid_Loaded(object sender, RoutedEventArgs e)

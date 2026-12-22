@@ -13,6 +13,9 @@ namespace FakeSubsonic;
 public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180,
     int BitRate = 0);
 
+/// <summary>A radio station in the server's list.</summary>
+public record FakeStation(string Id, string Name, string StreamUrl, string? HomePageUrl = null);
+
 /// <summary>A request the server received.</summary>
 /// <param name="Query">The decoded parameters, from the URL or from a form (POST).</param>
 /// <param name="Url">The path and query as sent, which is what servers and proxies write to their logs.</param>
@@ -41,6 +44,24 @@ public sealed class FakeSubsonicServer : IDisposable
     public string Password { get; }
     public List<FakeSong> Songs { get; } = [];
     public ConcurrentQueue<FakeRequest> Requests { get; } = new();
+
+    /// <summary>The radio stations; null for a server without internet radio, which answers with 404.</summary>
+    public List<FakeStation>? Stations { get; set; } = [];
+
+    /// <summary>Refuse to change stations, as for a user who isn't an administrator.</summary>
+    public bool StationsNeedAdmin { get; set; }
+
+    /// <summary>The track title the station at <see cref="LiveStationUrl"/> announces; null for a station without titles.</summary>
+    public string? StationTitle { get; set; }
+
+    /// <summary>The text encoding of <see cref="StationTitle"/>; older stations use Latin-1.</summary>
+    public Encoding StationTitleEncoding { get; set; } = Encoding.UTF8;
+
+    /// <summary>A radio stream that this server also hosts. It needs no login.</summary>
+    public string LiveStationUrl => $"{Address}/radio/live";
+
+    /// <summary>Path below /radio/ → the content type and text to serve there, e.g. a .pls playlist.</summary>
+    public ConcurrentDictionary<string, (string ContentType, string Text)> RadioFiles { get; } = new();
 
     /// <summary>Endpoint → exact text to answer with instead of the usual response.</summary>
     public ConcurrentDictionary<string, string> RawResponses { get; } = new();
@@ -140,11 +161,24 @@ public sealed class FakeSubsonicServer : IDisposable
             }
             catch (Exception)
             {
-                context.Response.StatusCode = 500;
+                try
+                {
+                    context.Response.StatusCode = 500;
+                }
+                catch (InvalidOperationException)
+                {
+                    // Already being sent: the client hung up, as radio clients do once they have seen enough.
+                }
             }
             finally
             {
-                context.Response.Close();
+                try
+                {
+                    context.Response.Close();
+                }
+                catch (Exception ex) when (ex is HttpListenerException or InvalidOperationException)
+                {
+                }
             }
         }
     }
@@ -177,6 +211,11 @@ public sealed class FakeSubsonicServer : IDisposable
             return;
         }
 
+        if (path.StartsWith($"{_pathPrefix}/radio/"))
+        {
+            ServeStation(context, path[$"{_pathPrefix}/radio/".Length..]);
+            return;
+        }
         if (endpoint == "")
         {
             context.Response.StatusCode = 404;
@@ -213,6 +252,11 @@ public sealed class FakeSubsonicServer : IDisposable
             WriteJson(context, "failed", refusal);
             return;
         }
+        if (endpoint.EndsWith("InternetRadioStation") || endpoint == "getInternetRadioStations")
+        {
+            HandleStations(context, endpoint, query);
+            return;
+        }
         switch (endpoint)
         {
             case "stream":
@@ -236,6 +280,89 @@ public sealed class FakeSubsonicServer : IDisposable
                 return;
         }
         WriteJson(context, "ok", Body(endpoint, query));
+    }
+
+    private void HandleStations(HttpListenerContext context, string endpoint, NameValueCollection query)
+    {
+        if (Stations == null)
+        {
+            context.Response.StatusCode = 404;
+            return;
+        }
+        if (endpoint == "getInternetRadioStations")
+        {
+            WriteJson(context, "ok", new()
+            {
+                ["internetRadioStations"] = new JsonObject
+                {
+                    ["internetRadioStation"] = Array(Stations.Select(s => new JsonObject
+                    {
+                        ["id"] = s.Id, ["name"] = s.Name, ["streamUrl"] = s.StreamUrl, ["homePageUrl"] = s.HomePageUrl,
+                    })),
+                },
+            });
+            return;
+        }
+        if (StationsNeedAdmin)
+        {
+            WriteJson(context, "failed", Failed(50, "User is not authorized for the given operation."));
+            return;
+        }
+        string? id = query["id"];
+        int index = Stations.FindIndex(s => s.Id == id);
+        string? homePage = string.IsNullOrEmpty(query["homepageUrl"]) ? null : query["homepageUrl"];
+        if (endpoint == "createInternetRadioStation")
+        {
+            Stations.Add(new(Guid.NewGuid().ToString("N"), query["name"]!, query["streamUrl"]!, homePage));
+        }
+        else if (index < 0)
+        {
+            WriteJson(context, "failed", Failed(70, "Station not found"));
+            return;
+        }
+        else if (endpoint == "updateInternetRadioStation")
+        {
+            Stations[index] = new(id!, query["name"]!, query["streamUrl"]!, homePage);
+        }
+        else
+        {
+            Stations.RemoveAt(index);
+        }
+        WriteJson(context, "ok", []);
+    }
+
+    // What a station or the host of its playlist does, which is no part of the Subsonic API.
+    private void ServeStation(HttpListenerContext context, string name)
+    {
+        if (RadioFiles.TryGetValue(name, out var file))
+        {
+            WriteBytes(context, file.ContentType, Encoding.UTF8.GetBytes(file.Text));
+        }
+        else if (name != "live")
+        {
+            context.Response.StatusCode = 404;
+        }
+        else if (StationTitle is string title && context.Request.Headers["Icy-MetaData"] == "1")
+        {
+            // A little audio, then the title, like an ICY stream; a few times over.
+            const int interval = 1000;
+            byte[] text = StationTitleEncoding.GetBytes($"StreamTitle='{title}';StreamUrl='';");
+            var metadata = new byte[(text.Length + 15) / 16 * 16];
+            text.CopyTo(metadata, 0);
+            using var stream = new MemoryStream();
+            for (int i = 0; i < 3; i++)
+            {
+                stream.Write(new byte[interval]);
+                stream.WriteByte((byte)(metadata.Length / 16));
+                stream.Write(metadata);
+            }
+            context.Response.AddHeader("icy-metaint", interval.ToString());
+            WriteBytes(context, "audio/mpeg", stream.ToArray());
+        }
+        else
+        {
+            WriteBytes(context, "audio/wav", SilentWav.Value);
+        }
     }
 
     /// <summary>The error for a request whose login is missing or wrong, or null if it is signed in.</summary>
@@ -284,6 +411,7 @@ public sealed class FakeSubsonicServer : IDisposable
         {
             ["album"] = With(AlbumJson(Albums.First(a => a.Key.Id == query["id"])), "song", Songs.Where(s => AlbumId(s) == query["id"]).Select(SongJson)),
         },
+        "getUser" => new() { ["user"] = new JsonObject { ["username"] = query["username"], ["adminRole"] = !StationsNeedAdmin } },
         "tokenInfo" => new() { ["tokenInfo"] = new JsonObject { ["username"] = Username } },
         "getAlbumInfo2" => new() { ["albumInfo"] = new JsonObject { ["notes"] = "Album notes" } },
         "getArtists" => new()

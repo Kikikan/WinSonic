@@ -377,6 +377,64 @@ namespace WinSonic.Model.Api
             await Execute<SubsonicSuccessResponse>(server, "/rest/deletePlaylist", [("id", id)]);
         }
 
+        /// <summary>The server's internet radio stations; empty for a server without internet radio.</summary>
+        public static async Task<List<RadioStation>> GetRadioStations(Server server)
+        {
+            try
+            {
+                var rs = await Execute<GetInternetRadioStationsSuccessResponse>(server, "/rest/getInternetRadioStations", []);
+                return [.. (rs.InternetRadioStations?.InternetRadioStation ?? []).Select(s => new RadioStation(s, server))];
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.NotImplemented)
+            {
+                return [];
+            }
+        }
+
+        /// <summary>
+        /// Whether to offer adding, changing and deleting stations: false only when the server says that the user isn't
+        /// an administrator. A server that doesn't say, or can't be asked, is left to refuse the change itself.
+        /// </summary>
+        public static async Task<bool> MayManageRadio(Server server)
+        {
+            if (server.Username.Length == 0)
+            {
+                return true;
+            }
+            try
+            {
+                var rs = await Execute<UserRolesResponse>(server, "/rest/getUser", [("username", server.Username)]);
+                return rs.User?.AdminRole != false;
+            }
+            catch (Exception ex) when (ex is SubsonicApiException or HttpRequestException or IllegalResponseException or TaskCanceledException)
+            {
+                return true;
+            }
+        }
+
+        /// <summary>Adds a station. Servers usually only let administrators do this (error 50).</summary>
+        public static async Task CreateRadioStation(Server server, string name, string streamUrl, string homePageUrl = "")
+        {
+            List<(string, string)> parameters = [("streamUrl", streamUrl), ("name", name)];
+            if (homePageUrl.Length > 0)
+            {
+                parameters.Add(("homepageUrl", homePageUrl));
+            }
+            await Execute<SubsonicSuccessResponse>(server, "/rest/createInternetRadioStation", parameters);
+        }
+
+        /// <param name="homePageUrl">"" removes the home page.</param>
+        public static async Task UpdateRadioStation(RadioStation station, string name, string streamUrl, string homePageUrl)
+        {
+            await Execute<SubsonicSuccessResponse>(station.Server, "/rest/updateInternetRadioStation",
+                [("id", station.Id), ("streamUrl", streamUrl), ("name", name), ("homepageUrl", homePageUrl)]);
+        }
+
+        public static async Task DeleteRadioStation(RadioStation station)
+        {
+            await Execute<SubsonicSuccessResponse>(station.Server, "/rest/deleteInternetRadioStation", [("id", station.Id)]);
+        }
+
         private static Task<T> Execute<T>(Server server, string baseUrl, List<(string, string)> parameters) where T : SubsonicSuccessResponse
         {
             return PostOrGet(server, ToRelativePath(baseUrl), parameters, () =>

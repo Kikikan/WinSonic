@@ -56,7 +56,7 @@ namespace WinSonic.Pages.Player
         private async void Player_CurrentSongChanged(object? sender, Song? current)
         {
             // Also raised when a song repeats: its lyrics are already here.
-            if (current != song)
+            if (current != song || current == null)
             {
                 await LoadLyrics();
             }
@@ -70,7 +70,7 @@ namespace WinSonic.Pages.Player
             Show(null);
             if (loading == null)
             {
-                ShowMessage("Play a song to see its lyrics.");
+                ShowMessage(player.CurrentStation != null ? "Lyrics aren't available for radio." : "Play a song to see its lyrics.");
                 return;
             }
             ShowMessage("Loading lyrics\u2026", isLoading: true);

@@ -147,6 +147,11 @@
                         <FontIcon Glyph="&#xec4f;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Tag="WinSonic.Pages.RadioPage" Content="Radio">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xec05;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.AutoSuggestBox>
                 <AutoSuggestBox x:Name="SearchBox" QueryIcon="Find" AutomationProperties.Name="Search" PlaceholderText="Search everywhere (Ctrl+F)"
@@ -175,14 +180,11 @@
             </Grid.ColumnDefinitions>
             <Button x:Name="SongInfoButton" Background="Transparent" BorderThickness="0" Padding="0" Click="SongInfoButton_Click">
                 <StackPanel x:Name="SongInfoStackPanel"  Orientation="Horizontal" Grid.Column="0" >
-                    <Image x:Name="CoverImage" MaxHeight="95" Margin="5">
-                        <Image.Source>
-                            <BitmapImage UriSource="{x:Bind Song.CoverImageUri, Mode=OneWay}"/>
-                        </Image.Source>
-                    </Image>
+                    <Image x:Name="CoverImage" MaxHeight="95" Margin="5"/>
                     <StackPanel Margin="10" VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind Song.Title, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"/>
-                        <TextBlock Text="{x:Bind Song.Artist, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"/>
+                        <TextBlock Text="{x:Bind NowPlaying.Title, Mode=OneWay}" AutomationProperties.AutomationId="NowPlayingTitle"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"/>
                     </StackPanel>
                 </StackPanel>
             </Button>

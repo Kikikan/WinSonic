@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml;
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using WinSonic.Model.Api;
+using WinSonic.Player;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -19,16 +19,16 @@ namespace WinSonic
         private nint _hwnd;
         private WindowProc? _newWndProc;
         private nint _oldWndProc;
-        private Song? _currentSong;
-        public Song? CurrentSong { get { return _currentSong; } set { _currentSong = value; DispatcherQueue.TryEnqueue(() => OnPropertyChanged(nameof(CurrentSong))); } }
+        private NowPlayingInfo? _nowPlaying;
+        public NowPlayingInfo? NowPlaying { get { return _nowPlaying; } set { _nowPlaying = value; DispatcherQueue.TryEnqueue(() => OnPropertyChanged(nameof(NowPlaying))); } }
 
         public MiniPlayerWindow()
         {
             this.InitializeComponent();
-            CurrentSong = App.Current.Player.CurrentSong;
-            App.Current.Player.CurrentSongChanged += Player_CurrentSongChanged;
+            NowPlaying = App.Current.Player.NowPlaying;
+            App.Current.Player.NowPlayingChanged += Player_NowPlayingChanged;
             // The mini player is opened and closed often; stop following the player when it closes.
-            Closed += (_, _) => App.Current.Player.CurrentSongChanged -= Player_CurrentSongChanged;
+            Closed += (_, _) => App.Current.Player.NowPlayingChanged -= Player_NowPlayingChanged;
 
             this.ExtendsContentIntoTitleBar = true;
             this.SetTitleBar(null);
@@ -69,9 +69,9 @@ namespace WinSonic
 
         }
 
-        private void Player_CurrentSongChanged(object? sender, Song? song)
+        private void Player_NowPlayingChanged(object? sender, EventArgs e)
         {
-            CurrentSong = song;
+            NowPlaying = App.Current.Player.NowPlaying;
         }
 
         private void HookWindowMessages()

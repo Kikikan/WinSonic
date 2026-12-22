@@ -21,7 +21,7 @@
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0"  
-                   Text="{Binding CurrentSong.Title, Mode=OneWay, FallbackValue='Unknown Title', TargetNullValue='Unknown Title'}"  
+                   Text="{Binding NowPlaying.Title, Mode=OneWay, FallbackValue='Unknown Title', TargetNullValue='Unknown Title'}"  
                    FontWeight="Bold"  
                    FontSize="16"  
                    TextTrimming="CharacterEllipsis"  
@@ -30,7 +30,7 @@
                    Margin="10,10,10,0" />
 
         <TextBlock Grid.Row="1"  
-                   Text="{Binding CurrentSong.Artist, Mode=OneWay, FallbackValue='Unknown Artist', TargetNullValue='Unknown Artist'}"  
+                   Text="{Binding NowPlaying.Subtitle, Mode=OneWay, FallbackValue='Unknown Artist', TargetNullValue='Unknown Artist'}"  
                    FontStyle="Italic"  
                    FontSize="14"  
                    TextTrimming="CharacterEllipsis"  

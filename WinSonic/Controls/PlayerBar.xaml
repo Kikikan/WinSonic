@@ -54,6 +54,11 @@
                               Style="{StaticResource TransportButtonStyle}" Click="RepeatButton_Click">
                     <FontIcon x:Name="RepeatIcon" Glyph="&#xE8EE;" FontSize="16"/>
                 </ToggleButton>
+                <Button x:Name="StopRadioButton" AutomationProperties.AutomationId="StopRadioButton"
+                        AutomationProperties.Name="Stop radio" ToolTipService.ToolTip="Stop radio and go back to the queue"
+                        Style="{StaticResource TransportButtonStyle}" Click="StopRadioButton_Click" Visibility="Collapsed">
+                    <FontIcon Glyph="&#xE71A;" FontSize="16"/>
+                </Button>
             </StackPanel>
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>

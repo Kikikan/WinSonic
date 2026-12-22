@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="WinSonic.Controls.RadioStationDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Spacing="16" MinWidth="400">
+        <ComboBox x:Name="ServerBox" Header="Server" AutomationProperties.AutomationId="StationServerBox"
+                  DisplayMemberPath="Name" HorizontalAlignment="Stretch" Visibility="Collapsed"/>
+        <TextBox x:Name="NameBox" Header="Name" AutomationProperties.AutomationId="StationNameBox"/>
+        <TextBox x:Name="StreamBox" Header="Stream address" AutomationProperties.AutomationId="StationStreamBox"
+                 PlaceholderText="https://example.com/stream"/>
+        <TextBox x:Name="HomePageBox" Header="Homepage (optional)" AutomationProperties.AutomationId="StationHomePageBox"/>
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False"/>
+    </StackPanel>
+</UserControl>

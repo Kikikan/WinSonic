@@ -1,4 +1,4 @@
-using Microsoft.UI.Dispatching;
+﻿using Microsoft.UI.Dispatching;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -27,9 +27,9 @@ namespace WinSonic.Player
     /// Owns the play queue and playback. The queue's songs and their playback items are kept together in one list,
     /// so the song shown as playing is always the one Windows is playing. Pages and controls change the queue only
     /// through this class and follow it through <see cref="QueueChanged"/> and <see cref="CurrentSongChanged"/>,
-    /// which are raised on the UI thread.
+    /// which are raised on the UI thread. Internet radio is in PlayerService.Radio.cs.
     /// </summary>
-    public sealed class PlayerService : WinSonic.ViewModels.IPlayQueue
+    public sealed partial class PlayerService : WinSonic.ViewModels.IPlayQueue
     {
         /// <summary>One place in the queue.</summary>
         private sealed class Entry(Song song)
@@ -111,8 +111,22 @@ namespace WinSonic.Player
         {
             _list = CreateList();
             MediaPlayer.AudioCategory = MediaPlayerAudioCategory.Media;
-            MediaPlayer.MediaEnded += (_, _) => { lock (_lock) { _idle = true; } PlaybackLog.Write("Ended"); };
-            MediaPlayer.MediaFailed += (_, args) => PlaybackLog.Write($"MediaFailed {args.Error} 0x{args.ExtendedErrorCode?.HResult:X8} {args.ErrorMessage}");
+            CurrentSongChanged += (_, _) => NowPlayingChanged?.Invoke(this, EventArgs.Empty);
+            MediaPlayer.MediaEnded += (_, _) =>
+            {
+                PlaybackLog.Write("Ended");
+                if (CurrentStation != null)
+                {
+                    OnUiThread(RadioStreamStopped);
+                    return;
+                }
+                lock (_lock) { _idle = true; }
+            };
+            MediaPlayer.MediaFailed += (_, args) =>
+            {
+                PlaybackLog.Write($"MediaFailed {args.Error} 0x{args.ExtendedErrorCode?.HResult:X8} {args.ErrorMessage}");
+                OnUiThread(RadioStreamStopped);
+            };
             MediaPlayer.PlaybackSession.PlaybackStateChanged += (session, _) => PlaybackLog.Write(
                 $"State {session.PlaybackState} at {session.Position:mm\\:ss\\.f} of {session.NaturalDuration:mm\\:ss\\.f}");
             MediaPlayer.PlaybackSession.BufferingStarted += (session, _) => PlaybackLog.Write($"Buffering at {session.Position:mm\\:ss\\.f}");
@@ -123,7 +137,13 @@ namespace WinSonic.Player
                 ApplyResumePosition();
             };
             MediaPlayer.PlaybackSession.PositionChanged += PlaybackSession_PositionChanged;
-            MediaPlayer.PlaybackSession.PlaybackStateChanged += (_, _) => Raise(IsPlayingChanged);
+            MediaPlayer.PlaybackSession.PlaybackStateChanged += (_, _) =>
+            {
+                OnUiThread(RadioStateChanged);
+                Raise(IsPlayingChanged);
+            };
+            MediaPlayer.CommandManager.PlayReceived += CommandManager_PlayReceived;
+            MediaPlayer.CommandManager.PauseReceived += CommandManager_PauseReceived;
             MediaPlayer.CommandManager.PositionReceived += CommandManager_PositionReceived;
             var smtc = MediaPlayer.SystemMediaTransportControls;
             smtc.IsEnabled = true;
@@ -144,13 +164,13 @@ namespace WinSonic.Player
 
         public Song? CurrentSong
         {
-            get { lock (_lock) { return _current?.Song; } }
+            get { lock (_lock) { return _station == null ? _current?.Song : null; } }
         }
 
         /// <summary>Position of the current song in <see cref="Queue"/>, or -1.</summary>
         public int CurrentIndex
         {
-            get { lock (_lock) { return _current == null ? -1 : _entries.IndexOf(_current); } }
+            get { lock (_lock) { return _current == null || _station != null ? -1 : _entries.IndexOf(_current); } }
         }
 
         public RepeatMode RepeatMode
@@ -165,7 +185,7 @@ namespace WinSonic.Player
             }
         }
 
-        public bool IsPlaying => MediaPlayer.PlaybackSession.PlaybackState
+        public bool IsPlaying => _radioConnecting || MediaPlayer.PlaybackSession.PlaybackState
             is MediaPlaybackState.Playing or MediaPlaybackState.Opening or MediaPlaybackState.Buffering;
 
         /// <summary>Where playback is in the current song.</summary>
@@ -176,6 +196,10 @@ namespace WinSonic.Player
                 var session = MediaPlayer.PlaybackSession.Position;
                 lock (_lock)
                 {
+                    if (_station != null)
+                    {
+                        return session;
+                    }
                     if (_current?.Stream is SongStream stream)
                     {
                         // A converted stream may begin part-way into the song; its own time starts at zero.
@@ -187,6 +211,10 @@ namespace WinSonic.Player
             }
             set
             {
+                if (CurrentStation != null)
+                {
+                    return; // A live broadcast can't be sought.
+                }
                 // A seek reopens the stream; a second one to the same spot moments later replays the bit in between.
                 long now = Environment.TickCount64;
                 if ((value - _lastSeekTarget).Duration() < TimeSpan.FromMilliseconds(250) && now - _lastSeekAt < 1000)
@@ -223,6 +251,10 @@ namespace WinSonic.Player
         {
             get
             {
+                if (CurrentStation != null)
+                {
+                    return TimeSpan.Zero; // Live: it has no length.
+                }
                 var song = CurrentSong;
                 return song != null && song.Duration > 0
                     ? TimeSpan.FromSeconds(song.Duration)
@@ -232,6 +264,11 @@ namespace WinSonic.Player
 
         public void TogglePlayPause()
         {
+            if (CurrentStation != null)
+            {
+                ToggleRadio();
+                return;
+            }
             // Pressed while the song hangs loading: the user wants it to play, not to pause. Try again now.
             if (_stalledSince is DateTime since && DateTime.UtcNow - since > TimeSpan.FromSeconds(3))
             {
@@ -268,6 +305,10 @@ namespace WinSonic.Player
         /// <summary>Plays the next song in the queue. At the end of the queue, wraps around only when repeating.</summary>
         public void Next()
         {
+            if (CurrentStation != null)
+            {
+                return;
+            }
             lock (_lock)
             {
                 int index = _current == null ? -1 : _entries.IndexOf(_current);
@@ -284,6 +325,10 @@ namespace WinSonic.Player
         /// <summary>Like most players: restarts the song if it has played a few seconds, otherwise plays the previous one.</summary>
         public void Previous()
         {
+            if (CurrentStation != null)
+            {
+                return;
+            }
             int index;
             lock (_lock)
             {
@@ -374,7 +419,11 @@ namespace WinSonic.Player
         {
             lock (_lock)
             {
-                return new(_entries.Select(e => e.Song).ToList(), _current == null ? -1 : _entries.IndexOf(_current), Position, IsPlaying);
+                var songs = _entries.Select(e => e.Song).ToList();
+                int index = _current == null ? -1 : _entries.IndexOf(_current);
+                return _station != null
+                    ? new(songs, index, _returnPosition, WasPlaying: false)
+                    : new(songs, index, Position, IsPlaying);
             }
         }
 
@@ -398,7 +447,19 @@ namespace WinSonic.Player
                     _list.Items.Add(entry.Item);
                 }
                 _list.StartingItem = _entries[start].Item;
+                _current = _entries[start];
                 _idle = false;
+                if (_station != null)
+                {
+                    // Bringing back a cleared queue doesn't interrupt the station: it is attached when the radio stops.
+                    _returnPosition = snapshot.Position;
+                    _resumeAt = null;
+                }
+            }
+            if (CurrentStation != null)
+            {
+                Raise(QueueChanged);
+                return;
             }
             Attach();
             if (snapshot.WasPlaying)
@@ -415,6 +476,7 @@ namespace WinSonic.Player
             {
                 return;
             }
+            LeaveRadio();
             lock (_lock)
             {
                 // A fresh list instead of clearing the old one, which would make it report spurious item changes.
@@ -473,8 +535,13 @@ namespace WinSonic.Player
                     _list.Items.Insert(index + i, entries[i].Item);
                 }
                 first = entries[0];
-                startPlaying = _idle;
-                _idle = false;
+                startPlaying = _idle && _station == null;
+                _idle = _idle && _station != null;
+            }
+            if (CurrentStation != null)
+            {
+                Raise(QueueChanged); // The station keeps playing.
+                return;
             }
             Attach();
             if (startPlaying)
@@ -496,6 +563,13 @@ namespace WinSonic.Player
                 }
                 _idle = false;
             }
+            if (CurrentStation != null)
+            {
+                var songs = Queue;
+                LeaveRadio();
+                Restore(new(songs, index, TimeSpan.Zero, WasPlaying: true));
+                return;
+            }
             Attach();
             _list.MoveTo((uint)index);
             MediaPlayer.Play();
@@ -512,7 +586,13 @@ namespace WinSonic.Player
                     return;
                 }
                 var entry = _entries[index];
-                if (entry == _current)
+                if (entry == _current && _station != null)
+                {
+                    // The radio is on: only the place to come back to moves.
+                    _current = index < _entries.Count - 1 ? _entries[index + 1] : _entries.FirstOrDefault(e => e != entry);
+                    _returnPosition = TimeSpan.Zero;
+                }
+                else if (entry == _current)
                 {
                     if (index < _entries.Count - 1)
                     {
@@ -536,7 +616,7 @@ namespace WinSonic.Player
                 }
             }
             Raise(QueueChanged);
-            if (emptied)
+            if (emptied && CurrentStation == null)
             {
                 Raise(CurrentSongChanged, null);
             }
@@ -551,6 +631,12 @@ namespace WinSonic.Player
                 _entries.Clear();
                 _current = null;
                 _idle = true;
+                _returnPosition = TimeSpan.Zero;
+            }
+            if (CurrentStation != null)
+            {
+                Raise(QueueChanged);
+                return;
             }
             MediaPlayer.Source = null;
             _attached = null;
@@ -594,7 +680,7 @@ namespace WinSonic.Player
                         _allowOpus = false;
                     }
                 }
-                if (sender == _list && (args.Item == _current?.Item || args.Item == _list.StartingItem))
+                if (_station == null && sender == _list && (args.Item == _current?.Item || args.Item == _list.StartingItem))
                 {
                     RecoverPlayingSong(automatic: true);
                 }
@@ -612,7 +698,7 @@ namespace WinSonic.Player
             bool hasQueue;
             lock (_lock)
             {
-                hasQueue = _entries.Count > 0;
+                hasQueue = _entries.Count > 0 || _station != null;
             }
             if (hasQueue && state is MediaPlaybackState.Opening or MediaPlaybackState.Buffering)
             {
@@ -640,6 +726,11 @@ namespace WinSonic.Player
         /// </summary>
         private void RecoverPlayingSong(bool automatic)
         {
+            if (CurrentStation != null)
+            {
+                RecoverStation(automatic);
+                return;
+            }
             _stalledSince = null;
             PlaybackLog.Write($"Recover (automatic: {automatic}, tries so far: {_automaticRecoveries}) at {TimeSpan.FromTicks(Interlocked.Read(ref _lastPositionTicks)):mm\\:ss\\.f}");
             if (automatic && _automaticRecoveries >= MaxAutomaticRecoveries)
@@ -667,9 +758,9 @@ namespace WinSonic.Player
             Song? song;
             lock (_lock)
             {
-                if (sender != _list)
+                if (sender != _list || _station != null)
                 {
-                    return; // A list that PlayNow or Clear already replaced.
+                    return; // A list that PlayNow or Clear already replaced, or one set aside for the radio.
                 }
                 // Swapping the playing item after a seek, the list reports passing states: no item at all for a moment,
                 // or an item that a newer seek already replaced.
@@ -725,6 +816,10 @@ namespace WinSonic.Player
         /// </summary>
         private async void PlaybackSession_PositionChanged(MediaPlaybackSession sender, object args)
         {
+            if (CurrentStation != null)
+            {
+                return; // Nothing to resume or scrobble on the radio.
+            }
             if (sender.PlaybackState == MediaPlaybackState.Playing && sender.Position > TimeSpan.Zero)
             {
                 Interlocked.Exchange(ref _lastPositionTicks, Position.Ticks);
@@ -897,6 +992,11 @@ namespace WinSonic.Player
             TimeSpan offset;
             lock (_lock)
             {
+                if (_station != null)
+                {
+                    args.Handled = true;
+                    return;
+                }
                 if (_current is not { SeeksByReload: true })
                 {
                     return; // Windows seeks original files itself.
