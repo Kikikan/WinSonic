@@ -16,6 +16,10 @@ public record FakeSong(string Id, string Title, string Artist = "Test Artist", s
 /// <summary>A radio station in the server's list.</summary>
 public record FakeStation(string Id, string Name, string StreamUrl, string? HomePageUrl = null);
 
+/// <summary>The play queue kept for the user.</summary>
+/// <param name="Position">In milliseconds.</param>
+public record FakeQueue(string[] SongIds, int Index, long Position, DateTimeOffset Changed);
+
 /// <summary>A request the server received.</summary>
 /// <param name="Query">The decoded parameters, from the URL or from a form (POST).</param>
 /// <param name="Url">The path and query as sent, which is what servers and proxies write to their logs.</param>
@@ -89,6 +93,9 @@ public sealed class FakeSubsonicServer : IDisposable
 
     /// <summary>Ask for the login even where the contract says not to, like gonic does for getOpenSubsonicExtensions.</summary>
     public bool ExtensionsNeedLogin { get; set; }
+
+    /// <summary>The saved play queue, or null.</summary>
+    public FakeQueue? PlayQueue { get; set; }
 
     /// <summary>Endpoints this server doesn't have, which answer with 404.</summary>
     public HashSet<string> MissingEndpoints { get; } = [];
@@ -260,6 +267,11 @@ public sealed class FakeSubsonicServer : IDisposable
             HandleStations(context, endpoint, query);
             return;
         }
+        if (endpoint.Contains("PlayQueue"))
+        {
+            HandlePlayQueue(context, endpoint, query);
+            return;
+        }
         switch (endpoint)
         {
             case "stream":
@@ -283,6 +295,40 @@ public sealed class FakeSubsonicServer : IDisposable
                 return;
         }
         WriteJson(context, "ok", Body(endpoint, query));
+    }
+
+    private void HandlePlayQueue(HttpListenerContext context, string endpoint, NameValueCollection query)
+    {
+        bool byIndex = endpoint.EndsWith("ByIndex");
+        if (byIndex && Extensions?.ContainsKey("indexBasedQueue") != true)
+        {
+            context.Response.StatusCode = 404;
+            return;
+        }
+        if (endpoint.StartsWith("save"))
+        {
+            string[] ids = query.GetValues("id") ?? [];
+            int current = byIndex ? Int("currentIndex", query, -1) : System.Array.IndexOf(ids, query["current"]);
+            if (ids.Length > 0 && current < 0)
+            {
+                WriteJson(context, "failed", Failed(10, "Required parameter is missing"));
+                return;
+            }
+            PlayQueue = ids.Length == 0 ? null : new(ids, current, Int("position", query, 0), DateTimeOffset.UtcNow);
+            WriteJson(context, "ok", []);
+            return;
+        }
+        if (PlayQueue is not FakeQueue queue)
+        {
+            WriteJson(context, "ok", []);
+            return;
+        }
+        var body = With(new()
+        {
+            ["position"] = queue.Position, ["username"] = Username, ["changed"] = queue.Changed.ToString("o"), ["changedBy"] = "test",
+        }, "entry", queue.SongIds.Select(id => SongJson(Songs.First(s => s.Id == id))));
+        body[byIndex ? "currentIndex" : "current"] = byIndex ? queue.Index : queue.SongIds[queue.Index];
+        WriteJson(context, "ok", new() { [byIndex ? "playQueueByIndex" : "playQueue"] = body });
     }
 
     private void HandleStations(HttpListenerContext context, string endpoint, NameValueCollection query)

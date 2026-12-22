@@ -77,6 +77,34 @@ public sealed class QueueTests(WinSonicApp app) : IClassFixture<WinSonicApp>
     }
 
     [Fact]
+    public async Task The_queue_is_back_after_a_restart_paused_where_it_was()
+    {
+        await PlayAndQueue("Test Song 0018", "Test Song 0019");
+        app.OpenQueue();
+        app.Row("Test Song 0019").DoubleClick();
+        Assert.True(await app.WaitUntilPlaying("song-0019"), "The picked song did not start playing.");
+        Assert.True(Retry.WhileFalse(() => app.Server.PlayQueue is { Index: 1, SongIds.Length: 2 }, TimeSpan.FromSeconds(10)).Success,
+            "The queue was not saved on the server.");
+        app.Server.PlayQueue = app.Server.PlayQueue! with { Position = 100_000 }; // Of 180 seconds: it already counted as played.
+
+        app.Restart();
+
+        Assert.True(Retry.WhileFalse(() => app.NameOf("NowPlayingTitle") == "Test Song 0019", TimeSpan.FromSeconds(20)).Success,
+            "The song is not back.");
+        await Task.Delay(3000);
+        Assert.Equal("Play", app.NameOf("PlayPauseButton"));
+        Assert.Equal("1:40", app.NameOf("ElapsedText"));
+        Assert.DoesNotContain(app.Server.Requests, r => r.Endpoint == "scrobble");
+        app.OpenQueue();
+        Assert.Equal(["Test Song 0018", "Test Song 0019"], app.QueueTitles());
+
+        app.Click("PlayPauseButton");
+
+        Assert.True(await app.WaitUntilPlaying("song-0019"), "The song did not continue.");
+        Assert.DoesNotContain(app.Server.Requests, r => r.Endpoint == "scrobble" && r.Query["submission"] == "true");
+    }
+
+    [Fact]
     public async Task Lyrics_follow_the_song_and_clicking_a_line_plays_from_there()
     {
         app.Server.Lyrics["song-0007"] = """

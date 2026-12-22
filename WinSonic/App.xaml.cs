@@ -25,6 +25,8 @@ namespace WinSonic
         public MainWindow? Window { get; private set; }
         /// <summary>The play queue and playback.</summary>
         public PlayerService Player { get; } = new();
+        /// <summary>Remembers the queue between sessions.</summary>
+        internal QueueKeeper QueueKeeper { get; }
 
         public static new App Current => (App)Application.Current;
 
@@ -40,6 +42,8 @@ namespace WinSonic
             TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
             Player.MediaPlayer.Volume = RoamingSettings.PlayerSettings.Volume;
             Player.MediaPlayer.VolumeChanged += MediaPlayer_VolumeChanged;
+            QueueKeeper = new(Player, RoamingSettings.ServerSettings,
+                UiTestMode.IsActive ? UiTestMode.CreateFolder() : Windows.Storage.ApplicationData.Current.LocalFolder.Path);
         }
 
         /// <summary>Turns log files on or off, from now on and for later starts.</summary>

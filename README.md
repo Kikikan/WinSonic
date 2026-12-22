@@ -9,6 +9,7 @@ A modern music streaming client for Windows, compatible with the Subsonic API an
 * **Subsonic API Compatibility**: Stream music from any Subsonic-compatible server.
 * **WinUI3 Interface**: Crisp, native Windows 11 look-and-feel with Fluent design.
 * **Playlists & Queue Management**: Listen to playlists and queue tracks on the fly.
+* **Remembers the Queue**: The queue and your place in it are back after a restart. If your server supports it, you can also continue on another device, or pick up here what you played there.
 * **Synced Lyrics**: Lyrics follow the song, word by word if the server supports it. Click a line to play from there.
 * **Related Music**: Find songs similar to the playing one, and the artist's top songs. What shows up depends on your server; many need Last.fm set up.
 * **Streaming Quality**: Choose a quality per server to use less data: the server converts larger songs while streaming (Opus or MP3).
@@ -71,6 +72,7 @@ Alternatively, clone and build from source. Use Visual Studio for development.
    * Double-click on the track or right-click, then use the ▶️ button to start playback.
    * Create a music queue on the fly; insert the next song or append it to the end of the queue.
    * On the **Radio** page, double-click a station to play it. The queue is kept: stop the radio to return to it. Adding, editing and deleting stations is hidden if the server says your account is not an administrator.
+   * WinSonic starts with the queue you last used, paused. If another app saved a newer one on your server, it starts with that one. A queue with songs from several servers is only remembered on this device.
    * To view the **Now Playing** queue, click on the currently playing song next to the media controls.
 
 ---

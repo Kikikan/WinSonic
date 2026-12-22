@@ -135,12 +135,15 @@ namespace WinSonic.Model.Api
             {
                 return await request() ?? [];
             }
-            catch (Exception ex) when (ex is SubsonicApiException { Code: NotFound }
-                or HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.NotImplemented })
+            catch (Exception ex) when (IsNotFound(ex))
             {
                 return [];
             }
         }
+
+        /// <summary>The server doesn't have the request, or doesn't know what was asked about.</summary>
+        private static bool IsNotFound(Exception ex) => ex is SubsonicApiException { Code: NotFound }
+            or HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.NotImplemented };
 
         public static async Task<List<DetailedArtist>> GetArtists(Server server)
         {
@@ -444,6 +447,59 @@ namespace WinSonic.Model.Api
         public static async Task DeletePlaylist(Server server, string id)
         {
             await Execute<SubsonicSuccessResponse>(server, "/rest/deletePlaylist", [("id", id)]);
+        }
+
+        /// <summary>The extension for telling the current song by its place in the queue, which can hold the same song twice.</summary>
+        private const string IndexBasedQueue = "indexBasedQueue";
+
+        /// <summary>The queue that was last saved for the user, by any app; null if there is none.</summary>
+        public static async Task<ServerPlayQueue?> GetPlayQueue(Server server)
+        {
+            try
+            {
+                if ((await server.GetExtensions()).Supports(IndexBasedQueue))
+                {
+                    var queue = (await Execute<GetPlayQueueByIndexSuccessResponse>(server, "/rest/getPlayQueueByIndex", [])).PlayQueueByIndex;
+                    return Create(queue?.Entry, _ => queue?.CurrentIndex ?? 0, queue?.Position, queue?.Changed);
+                }
+                var classic = (await Execute<GetPlayQueueSuccessResponse>(server, "/rest/getPlayQueue", [])).PlayQueue;
+                return Create(classic?.Entry, songs => songs.FindIndex(s => s.Id == classic?.Current), classic?.Position, classic?.Changed);
+            }
+            catch (Exception ex) when (IsNotFound(ex))
+            {
+                return null;
+            }
+
+            ServerPlayQueue? Create(ICollection<Child>? entries, Func<List<Song>, int> findCurrent, int? position, DateTimeOffset? changed)
+            {
+                List<Song> songs = [.. (entries ?? []).Select(s => new Song(s, server))];
+                if (songs.Count == 0)
+                {
+                    return null;
+                }
+                int current = findCurrent(songs);
+                // The position belongs to the current song, so without that song it means nothing.
+                return current >= 0 && current < songs.Count
+                    ? new(new(songs, current, TimeSpan.FromMilliseconds(Math.Max(0, position ?? 0))), changed ?? default)
+                    : new(new(songs, 0, TimeSpan.Zero), changed ?? default);
+            }
+        }
+
+        /// <summary>
+        /// Saves the queue for the user, for this or another app to continue. An empty one removes the saved queue.
+        /// All songs have to be from <paramref name="server"/>. A long queue needs a server that takes forms (formPost).
+        /// </summary>
+        public static async Task SavePlayQueue(Server server, PlayQueueState queue)
+        {
+            bool byIndex = (await server.GetExtensions()).Supports(IndexBasedQueue);
+            List<(string, string)> parameters = [.. queue.Songs.Select(s => ("id", s.Id))];
+            if (queue.Songs.Count > 0)
+            {
+                int current = Math.Clamp(queue.CurrentIndex, 0, queue.Songs.Count - 1);
+                parameters.Add(byIndex ? ("currentIndex", current.ToString()) : ("current", queue.Songs[current].Id));
+                parameters.Add(("position", ((long)Math.Max(0, queue.Position.TotalMilliseconds)).ToString()));
+            }
+            await Execute<SubsonicSuccessResponse>(server, byIndex ? "/rest/savePlayQueueByIndex" : "/rest/savePlayQueue", parameters);
         }
 
         /// <summary>The server's internet radio stations; empty for a server without internet radio.</summary>

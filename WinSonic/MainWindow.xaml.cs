@@ -143,6 +143,7 @@ namespace WinSonic
         {
             await UnsuccessfulConnectionDialog.ShowDialog(MainGrid.XamlRoot, await ((App)Application.Current).RoamingSettings.ServerSettings.InitializeServers());
             IsLoading = false;
+            await App.Current.QueueKeeper.Start();
         }
 
         private void ContentFrame_NavigationFailed(object sender, NavigationFailedEventArgs e)
@@ -269,7 +270,17 @@ namespace WinSonic
         private void ExitApplication()
         {
             TrayIcon.Dispose();
-            Environment.Exit(0);
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    await App.Current.QueueKeeper.Stop();
+                }
+                finally
+                {
+                    Environment.Exit(0);
+                }
+            });
         }
 
         private void ContentFrame_Navigated(object sender, NavigationEventArgs e)

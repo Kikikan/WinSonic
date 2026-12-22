@@ -20,6 +20,17 @@ namespace WinSonic.Persistence
 
         public static bool IsActive => ServerAddress != null;
 
+        /// <summary>An empty folder for the files of a test run.</summary>
+        public static string CreateFolder()
+        {
+            string folder = System.IO.Path.Combine(ApplicationData.Current.LocalFolder.Path, ContainerName);
+            if (System.IO.Directory.Exists(folder))
+            {
+                System.IO.Directory.Delete(folder, recursive: true);
+            }
+            return System.IO.Directory.CreateDirectory(folder).FullName;
+        }
+
         public static RoamingSettings CreateSettings()
         {
             var local = ApplicationData.Current.LocalSettings;

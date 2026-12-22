@@ -22,8 +22,8 @@ public sealed class WinSonicApp : IDisposable
 
     public FakeSubsonicServer Server { get; }
     public UIA3Automation Automation { get; } = new();
-    public Application App { get; }
-    public Window MainWindow { get; }
+    public Application App { get; private set; }
+    public Window MainWindow { get; private set; }
 
     public WinSonicApp() : this(30)
     {
@@ -37,9 +37,27 @@ public sealed class WinSonicApp : IDisposable
         Server.ExtensionsNeedLogin = true;
         Server.Stations!.Add(new FakeStation("station-1", "Test Station", Server.LiveStationUrl));
         Server.StationTitle = "Test Artist - Live Song";
+        (App, MainWindow) = Start();
+    }
+
+    /// <summary>
+    /// Ends the app and starts it again with the same server. Test mode starts with fresh settings and files, like
+    /// another device: only what the server remembers is back.
+    /// </summary>
+    public void Restart()
+    {
+        App.Kill();
+        App.Dispose();
+        Server.Requests.Clear(); // Start waits for the new app's first request.
+        (App, MainWindow) = Start();
+    }
+
+    private (Application, Window) Start()
+    {
+        Application app;
         try
         {
-            App = Application.LaunchStoreApp(AppUserModelId, $"--ui-test-server={Server.Address}");
+            app = Application.LaunchStoreApp(AppUserModelId, $"--ui-test-server={Server.Address}");
         }
         catch (Exception ex)
         {
@@ -50,13 +68,65 @@ public sealed class WinSonicApp : IDisposable
         // A build from before test mode, or one started without the flag, never contacts the fake server.
         if (Server.WaitForRequest(r => r.Endpoint == "ping", TimeSpan.FromSeconds(15)).GetAwaiter().GetResult() == null)
         {
-            App.Kill();
+            app.Kill();
             throw new InvalidOperationException(
                 "WinSonic did not start in UI test mode. Deploy the current build with Tests/deploy-dev.ps1 and try again.");
         }
-        MainWindow = Retry.WhileNull(() => App.GetMainWindow(Automation), TimeSpan.FromSeconds(30)).Result
+        var window = Retry.WhileNull(() => app.GetMainWindow(Automation), TimeSpan.FromSeconds(30)).Result
             ?? throw new InvalidOperationException("WinSonic started but showed no window.");
+        try
+        {
+            MoveClearOfTaskbar(window);
+        }
+        catch
+        {
+            app.Kill();
+            throw;
+        }
+        return (app, window);
     }
+
+    /// <summary>
+    /// Windows chooses where a new window goes, and on a small screen its lower part, with the player bar, can end up
+    /// behind the taskbar, which then gets the clicks. So move it to the top left, where it has the most room.
+    /// </summary>
+    private static void MoveClearOfTaskbar(Window window)
+    {
+        IntPtr handle = window.Properties.NativeWindowHandle.Value;
+        var monitor = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        Assert.True(GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref monitor), "The screen's size is unknown.");
+        var free = monitor.WorkArea;
+        SetWindowPos(handle, IntPtr.Zero, free.Left, free.Top, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        Rect now = default;
+        Assert.True(Retry.WhileFalse(() => GetWindowRect(handle, out now) && now.Left >= free.Left && now.Top >= free.Top
+                && now.Right <= free.Right && now.Bottom <= free.Bottom, TimeSpan.FromSeconds(5)).Success,
+            $"WinSonic's window ({now}) doesn't fit on the screen above the taskbar ({free}), so clicks could miss it.");
+    }
+
+    private const uint MonitorDefaultToNearest = 2, SwpNoSize = 0x1, SwpNoZOrder = 0x4, SwpNoActivate = 0x10;
+
+    private record struct Rect(int Left, int Top, int Right, int Bottom);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public Rect Screen;
+        public Rect WorkArea;
+        public uint Flags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr window, out Rect rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
     public static WinSonicApp WithSongs(int count) => new(count);
 

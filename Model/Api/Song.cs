@@ -9,6 +9,8 @@
         public string? ArtistId { get; private set; }
         /// <summary>The one artist <see cref="ArtistId"/> stands for; <see cref="Artist"/> may name several, as in "A feat. B".</summary>
         public string MainArtist { get; private set; }
+        /// <summary>What to ask the server for as the cover, or null if it has none.</summary>
+        public string? CoverArtId { get; private set; }
         public Uri CoverImageUri { get; private set; }
         /// <summary>The original file. To respect the server's bitrate limit, ask <see cref="SubsonicApiHelper.GetStream"/>.</summary>
         public Uri StreamUri { get; private set; }
@@ -35,6 +37,7 @@
             Duration = child.Duration ?? 0;
             ContentType = child.ContentType;
             BitRate = child.BitRate ?? 0;
+            CoverArtId = child.CoverArt;
             CoverImageUri = server.BuildUri("getCoverArt", ("id", child.CoverArt));
             StreamUri = server.BuildUri("stream", ("id", Id), ("format", "raw"), ("estimateContentLength", "true"));
         }
