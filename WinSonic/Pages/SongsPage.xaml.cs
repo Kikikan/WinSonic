@@ -101,7 +101,8 @@ public sealed partial class SongsPage : Page
                         GridTable.ShowLoading($"Loading songs… {before + loaded:N0}");
                     }
                 });
-                songs.AddRange(await SubsonicApiHelper.GetAllSongs(server, progress: progress));
+                // Off the UI thread: reading thousands of songs would make the app stutter.
+                songs.AddRange(await Task.Run(() => SubsonicApiHelper.GetAllSongs(server, progress: progress)));
             }
             loading = false;
             ViewModel.Load(songs);

@@ -38,3 +38,21 @@ public sealed class SongTableTests(WinSonicApp app) : IClassFixture<WinSonicApp>
         Assert.True(playNow != null, "Right-clicking the row did not open the song menu.");
     }
 }
+
+/// <summary>A library large enough that it is sorted in the background.</summary>
+[Trait("Category", "UI")]
+public sealed class LargeLibraryTests
+{
+    [Fact]
+    public void Sorting_a_large_library_covers_every_song()
+    {
+        using var app = WinSonicApp.WithSongs(20_000);
+        app.OpenPage("Songs");
+        app.Row("Test Song 0001");
+
+        app.ClickNamed("Title, sorted ascending");
+
+        // The last title as text, so it is far from the first ones the server sent.
+        app.Row("Test Song 9999");
+    }
+}

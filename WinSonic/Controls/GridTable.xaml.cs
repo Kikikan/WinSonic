@@ -10,6 +10,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.UI;
 
@@ -118,6 +119,11 @@ namespace WinSonic.Pages.Control
         private bool _ascending = true;
         private int _columnsVersion = 0;
         private object? _pendingSelection;
+        // Sorting more items than this takes long enough to be felt, so it happens in the background.
+        private const int BackgroundSortSize = 1000;
+        private ObservableCollection<object> _rows = [];
+        private int _itemsVersion = 0;
+        private bool _sorting;
         private bool _loading;
         private string? _message;
         private (string Label, Action Action)? _messageAction;
@@ -144,9 +150,10 @@ namespace WinSonic.Pages.Control
         /// <summary>Redraws the rows on screen, e.g. after a different song started playing.</summary>
         public void RefreshRows()
         {
-            foreach (var item in RowList.Items)
+            // Only rows on screen (and a few around them) have containers: asking about every item is slow in large lists.
+            foreach (var container in RowList.ItemsPanelRoot?.Children.OfType<ListViewItem>() ?? [])
             {
-                if (RowList.ContainerFromItem(item) is ListViewItem container)
+                if (RowList.IndexFromContainer(container) >= 0 && RowList.ItemFromContainer(container) is object item)
                 {
                     Draw(container, item);
                 }
@@ -185,12 +192,14 @@ namespace WinSonic.Pages.Control
         private void UpdateMessage()
         {
             bool empty = RowList.Items.Count == 0;
-            string? text = _message ?? (empty && !_loading ? EmptyText : null);
-            bool show = _loading || text != null;
+            // Rows still being sorted are on their way, so the table isn't empty.
+            bool loading = _loading || (empty && _sorting && _message == null);
+            string? text = _message ?? (empty && !loading ? EmptyText : null);
+            bool show = loading || text != null;
             MessagePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             RowList.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-            LoadingRing.IsActive = _loading;
-            LoadingRing.Visibility = _loading ? Visibility.Visible : Visibility.Collapsed;
+            LoadingRing.IsActive = loading;
+            LoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
             MessageText.Text = text ?? "";
             MessageText.Visibility = text != null ? Visibility.Visible : Visibility.Collapsed;
             MessageButton.Content = _messageAction?.Label;
@@ -199,23 +208,52 @@ namespace WinSonic.Pages.Control
 
         private void MessageButton_Click(object sender, RoutedEventArgs e) => _messageAction?.Action();
 
-        private void ShowItems()
+        /// <summary>Shows the items in the chosen order. Large lists appear once they have been sorted.</summary>
+        private async void ShowItems()
         {
-            var selected = SelectedItem;
+            int version = ++_itemsVersion;
             BuildHeaders();
-            var items = ItemsSource?.Cast<object>() ?? [];
+            object[] items = [.. ItemsSource?.Cast<object>() ?? []];
+            _sorting = false;
             if (CanSort && _orderByColumn >= 0 && _orderByColumn < Columns.Count && Columns[_orderByColumn].Sortable)
             {
                 var column = Columns[_orderByColumn];
-                var key = column.SortKey ?? column.Text;
-                items = _ascending
-                    ? items.OrderBy(key, SortComparer.Instance)
-                    : items.OrderByDescending(key, SortComparer.Instance);
+                // Read here, on the UI thread: a column may use the page's state.
+                var keys = Array.ConvertAll(items, new Converter<object, object?>(column.SortKey ?? column.Text));
+                bool ascending = _ascending;
+                if (items.Length > BackgroundSortSize)
+                {
+                    _sorting = true;
+                    UpdateMessage();
+                    var unsorted = items;
+                    items = await Task.Run(() => Sort(unsorted, keys, ascending));
+                    if (version != _itemsVersion)
+                    {
+                        return; // The items or the order changed meanwhile.
+                    }
+                    _sorting = false;
+                }
+                else
+                {
+                    items = Sort(items, keys, ascending);
+                }
             }
+            // Read only now, as the selection can change while sorting.
+            var selected = _pendingSelection ?? RowList.SelectedItem;
             // An ObservableCollection, so the ListView can move rows when they are dragged.
-            RowList.ItemsSource = new ObservableCollection<object>(items);
+            _rows = new ObservableCollection<object>(items);
+            RowList.ItemsSource = _rows;
             Select(selected);
             UpdateMessage();
+        }
+
+        private static object[] Sort(object[] items, object?[] keys, bool ascending)
+        {
+            var positions = Enumerable.Range(0, items.Length);
+            var sorted = ascending
+                ? positions.OrderBy(i => keys[i], SortComparer.Instance)
+                : positions.OrderByDescending(i => keys[i], SortComparer.Instance);
+            return [.. sorted.Select(i => items[i])];
         }
 
         private void Select(object? item)
@@ -226,7 +264,7 @@ namespace WinSonic.Pages.Control
                 RowList.SelectedItem = null;
                 return;
             }
-            if (!RowList.Items.Contains(item))
+            if (!_rows.Contains(item))
             {
                 // Not shown yet: selected once ItemsSource contains it.
                 _pendingSelection = item;
@@ -437,6 +475,7 @@ namespace WinSonic.Pages.Control
         {
             if (RowList.SelectedItem is object item)
             {
+                _pendingSelection = null; // A newer choice than one still waiting to be shown.
                 SelectionChanged?.Invoke(this, new RowEvent(item));
             }
         }

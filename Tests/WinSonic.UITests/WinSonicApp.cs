@@ -11,7 +11,7 @@ using FlaUI.UIA3;
 namespace WinSonic.UITests;
 
 /// <summary>
-/// The installed WinSonic development package, started in UI test mode against a fake server with 30 songs, all of the genre Test Genre.
+/// The installed WinSonic development package, started in UI test mode against a fake server with 30 songs (or as many as asked for), all of the genre Test Genre.
 /// Test mode uses separate settings, so the user's own servers and credentials are never touched.
 /// </summary>
 public sealed class WinSonicApp : IDisposable
@@ -20,13 +20,18 @@ public sealed class WinSonicApp : IDisposable
     private static readonly string AppUserModelId =
         Environment.GetEnvironmentVariable("WINSONIC_AUMID") ?? "Kikikan.WinSonic_we7jmx2j2xntw!App";
 
-    public FakeSubsonicServer Server { get; } = FakeSubsonicServer.WithSongs(30, genre: "Test Genre");
+    public FakeSubsonicServer Server { get; }
     public UIA3Automation Automation { get; } = new();
     public Application App { get; }
     public Window MainWindow { get; }
 
-    public WinSonicApp()
+    public WinSonicApp() : this(30)
     {
+    }
+
+    private WinSonicApp(int songs)
+    {
+        Server = FakeSubsonicServer.WithSongs(songs, genre: "Test Genre");
         // Like gonic, so the app's requests go the way they do with a current server.
         Server.Extensions = new() { ["formPost"] = [1], ["songLyrics"] = [1], ["transcodeOffset"] = [1], ["transcoding"] = [1] };
         Server.ExtensionsNeedLogin = true;
@@ -52,6 +57,8 @@ public sealed class WinSonicApp : IDisposable
         MainWindow = Retry.WhileNull(() => App.GetMainWindow(Automation), TimeSpan.FromSeconds(30)).Result
             ?? throw new InvalidOperationException("WinSonic started but showed no window.");
     }
+
+    public static WinSonicApp WithSongs(int count) => new(count);
 
     /// <summary>
     /// Mouse and keyboard input goes to whatever window is in front. Windows often refuses a background process, like the
@@ -97,6 +104,18 @@ public sealed class WinSonicApp : IDisposable
         }
         WaitUntilSettled(item);
         item.Click();
+    }
+
+    /// <summary>Clicks something in the main window by its accessible name, e.g. a table's column header.</summary>
+    public void ClickNamed(string name)
+    {
+        var element = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByName(name)), TimeSpan.FromSeconds(10)).Result;
+        if (element == null)
+        {
+            Assert.Fail($"No '{name}'. Named elements: {DescribeNamedElements()}");
+        }
+        WaitUntilSettled(element);
+        element.Click();
     }
 
     /// <summary>
