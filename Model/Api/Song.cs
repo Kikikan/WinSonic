@@ -5,6 +5,10 @@
         public string Title { get; private set; }
         public string Album { get; private set; }
         public string Artist { get; private set; }
+        /// <summary>The id of <see cref="Artist"/>, or null if the server didn't say.</summary>
+        public string? ArtistId { get; private set; }
+        /// <summary>The one artist <see cref="ArtistId"/> stands for; <see cref="Artist"/> may name several, as in "A feat. B".</summary>
+        public string MainArtist { get; private set; }
         public Uri CoverImageUri { get; private set; }
         /// <summary>The original file. To respect the server's bitrate limit, ask <see cref="SubsonicApiHelper.GetStream"/>.</summary>
         public Uri StreamUri { get; private set; }
@@ -23,6 +27,8 @@
             Title = child.Title;
             Album = child.Album ?? "";
             Artist = child.Artist ?? "";
+            ArtistId = child.ArtistId;
+            MainArtist = child.Artists?.FirstOrDefault(a => a.Id == ArtistId)?.Name ?? Artist;
             DiskNumber = child.DiscNumber ?? 0;
             Track = child.Track ?? 0;
             IsFavourite = child.Starred != null;

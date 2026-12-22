@@ -8,6 +8,9 @@ public interface IPlayQueue
     /// <summary>Replaces the queue with <paramref name="songs"/> and plays the one at <paramref name="startIndex"/>.</summary>
     void PlayNow(IReadOnlyList<Song> songs, int startIndex = 0);
 
+    /// <summary>Plays a song now without losing the queue: inserts it after the playing one and skips to it.</summary>
+    void PlayInserted(Song song);
+
     /// <summary>Inserts songs right after the playing one.</summary>
     void PlayNext(IReadOnlyList<Song> songs);
 

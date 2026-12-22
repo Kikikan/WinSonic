@@ -11,7 +11,7 @@ namespace FakeSubsonic;
 
 /// <summary>A song in the fake library.</summary>
 public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180,
-    int BitRate = 0, string? Genre = null);
+    int BitRate = 0, string? Genre = null, string? FeaturedArtist = null);
 
 /// <summary>A radio station in the server's list.</summary>
 public record FakeStation(string Id, string Name, string StreamUrl, string? HomePageUrl = null);
@@ -89,6 +89,9 @@ public sealed class FakeSubsonicServer : IDisposable
 
     /// <summary>Ask for the login even where the contract says not to, like gonic does for getOpenSubsonicExtensions.</summary>
     public bool ExtensionsNeedLogin { get; set; }
+
+    /// <summary>Endpoints this server doesn't have, which answer with 404.</summary>
+    public HashSet<string> MissingEndpoints { get; } = [];
 
     private readonly ConcurrentDictionary<string, bool> _failingEndpoints = new();
 
@@ -216,7 +219,7 @@ public sealed class FakeSubsonicServer : IDisposable
             ServeStation(context, path[$"{_pathPrefix}/radio/".Length..]);
             return;
         }
-        if (endpoint == "")
+        if (endpoint == "" || MissingEndpoints.Contains(endpoint))
         {
             context.Response.StatusCode = 404;
             return;
@@ -430,6 +433,16 @@ public sealed class FakeSubsonicServer : IDisposable
                     .Skip(Int("offset", query, 0)).Take(Math.Min(Int("count", query, 10), 500)).Select(SongJson)),
             },
         },
+        // Every song, the one asked about too, as some servers do.
+        "getSimilarSongs" => new() { ["similarSongs"] = new JsonObject { ["song"] = Array(Songs.Take(Int("count", query, 50)).Select(SongJson)) } },
+        // Most popular first, which here is the reverse of the titles' order.
+        "getTopSongs" => new()
+        {
+            ["topSongs"] = new JsonObject
+            {
+                ["song"] = Array(Songs.Where(s => s.Artist == query["artist"]).Reverse().Take(Int("count", query, 50)).Select(SongJson)),
+            },
+        },
         "getAlbum" => new()
         {
             ["album"] = With(AlbumJson(Albums.First(a => a.Key.Id == query["id"])), "song", Songs.Where(s => AlbumId(s) == query["id"]).Select(SongJson)),
@@ -492,8 +505,11 @@ public sealed class FakeSubsonicServer : IDisposable
 
     private static JsonObject SongJson(FakeSong song) => new()
     {
+        ["artists"] = song.FeaturedArtist == null ? null : Array(new[] { song.Artist, song.FeaturedArtist }
+            .Select(name => new JsonObject { ["id"] = ArtistId(name), ["name"] = name })),
         ["bitRate"] = song.BitRate > 0 ? song.BitRate : null,
-        ["id"] = song.Id, ["isDir"] = false, ["title"] = song.Title, ["artist"] = song.Artist, ["album"] = song.Album,
+        ["id"] = song.Id, ["isDir"] = false, ["title"] = song.Title,
+        ["artist"] = song.FeaturedArtist == null ? song.Artist : $"{song.Artist} feat. {song.FeaturedArtist}", ["album"] = song.Album,
         ["artistId"] = ArtistId(song.Artist), ["albumId"] = AlbumId(song), ["played"] = "",
         ["genre"] = song.Genre, ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = "audio/wav", ["suffix"] = "wav",
     };

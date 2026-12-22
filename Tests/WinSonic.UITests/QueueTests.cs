@@ -120,6 +120,24 @@ public sealed class QueueTests(WinSonicApp app) : IClassFixture<WinSonicApp>
     }
 
     [Fact]
+    public async Task Playing_a_related_song_keeps_the_queue()
+    {
+        await PlayAndQueue("Test Song 0001", "Test Song 0002", "Test Song 0003");
+        app.OpenQueue();
+        app.OpenPage("Related");
+
+        app.Row("Test Song 0012").DoubleClick();
+
+        Assert.True(await app.WaitUntilPlaying("song-0012"), "The related song did not start playing.");
+        // The page follows the song that is playing now.
+        Assert.True(await app.Server.WaitForRequest(r => r.Endpoint == "getSimilarSongs" && r.Query["id"] == "song-0012",
+            TimeSpan.FromSeconds(10)) != null, "Songs similar to the new one were not asked for.");
+        app.OpenPage("Queue");
+        Assert.Equal(["Test Song 0001", "Test Song 0012", "Test Song 0002", "Test Song 0003"],
+            Retry.WhileEmpty(app.QueueTitles, TimeSpan.FromSeconds(5)).Result);
+    }
+
+    [Fact]
     public async Task A_song_whose_stream_fails_still_plays()
     {
         // A dropped stream (or a server choking on many seeks) used to stop the song for good: Play did nothing

@@ -10,6 +10,7 @@ A modern music streaming client for Windows, compatible with the Subsonic API an
 * **WinUI3 Interface**: Crisp, native Windows 11 look-and-feel with Fluent design.
 * **Playlists & Queue Management**: Listen to playlists and queue tracks on the fly.
 * **Synced Lyrics**: Lyrics follow the song, word by word if the server supports it. Click a line to play from there.
+* **Related Music**: Find songs similar to the playing one, and the artist's top songs. What shows up depends on your server; many need Last.fm set up.
 * **Streaming Quality**: Choose a quality per server to use less data: the server converts larger songs while streaming (Opus or MP3).
 * **Internet Radio**: Play the stations your server lists, with the current track's title, and manage them.
 * **Gapless Playback**: Experience uninterrupted listening between tracks.

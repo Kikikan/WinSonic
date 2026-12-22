@@ -31,6 +31,9 @@ public partial class SongListViewModel : ObservableObject
     /// <summary>What playing a song does: play just that song, or the whole shown list starting from it.</summary>
     public GridTableDoubleClickBehavior PlayBehavior { get; set; } = GridTableDoubleClickBehavior.LoadCurrent;
 
+    /// <summary>Playing a song keeps the queue, whatever <see cref="PlayBehavior"/> says: for suggestions.</summary>
+    public bool KeepQueue { get; set; }
+
     /// <summary>A song's details changed (e.g. it was favourited), so views can redraw it.</summary>
     public event EventHandler<Song>? SongChanged;
 
@@ -50,7 +53,11 @@ public partial class SongListViewModel : ObservableObject
     [RelayCommand]
     private void Play(Song song)
     {
-        if (PlayBehavior == GridTableDoubleClickBehavior.LoadAll)
+        if (KeepQueue)
+        {
+            _queue.PlayInserted(song);
+        }
+        else if (PlayBehavior == GridTableDoubleClickBehavior.LoadAll)
         {
             // The songs as shown, so a filtered list plays only what the user sees.
             _queue.PlayNow(Songs, Math.Max(0, IndexOf(Songs, song)));

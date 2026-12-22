@@ -3,12 +3,48 @@
     x:Class="WinSonic.Pages.Player.RelatedPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:WinSonic.Pages.Player"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
+    xmlns:control="using:WinSonic.Pages.Control"
+    mc:Ignorable="d"
+    Loaded="Page_Loaded"
+    Unloaded="Page_Unloaded">
 
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
+        <SelectorBar x:Name="ViewSelector" Grid.Row="0" Margin="0 8 0 0" SelectionChanged="ViewSelector_SelectionChanged">
+            <SelectorBarItem x:Name="SimilarTab" Text="Similar songs" IsSelected="True"/>
+            <SelectorBarItem x:Name="TopTab" Text="Top songs"/>
+        </SelectorBar>
+
+        <CommandBar Grid.Row="1" OverflowButtonVisibility="Collapsed" DefaultLabelPosition="Right">
+            <AppBarButton x:Name="PlayAllButton" Label="Play All" IsEnabled="False" Click="PlayAllButton_Click"
+                          ToolTipService.ToolTip="Replace the queue with these songs">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE768;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton x:Name="AddAllButton" Label="Add to Queue" IsEnabled="False" Click="AddAllButton_Click"
+                          ToolTipService.ToolTip="Add these songs to the end of the queue">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE710;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+        </CommandBar>
+
+        <!-- Not sortable, so the songs stay in the order the server ranks them. -->
+        <control:GridTable x:Name="SimilarGridTable" Grid.Row="2" CanSort="False"
+                           ItemsSource="{x:Bind Similar.Songs, Mode=OneWay}"
+                           RowDoubleTapped="SimilarGridTable_RowDoubleTapped"
+                           RowRightTapped="SimilarGridTable_RowRightTapped"/>
+        <control:GridTable x:Name="TopGridTable" Grid.Row="2" CanSort="False" Visibility="Collapsed"
+                           ItemsSource="{x:Bind Top.Songs, Mode=OneWay}"
+                           RowDoubleTapped="TopGridTable_RowDoubleTapped"
+                           RowRightTapped="TopGridTable_RowRightTapped"/>
     </Grid>
 </Page>

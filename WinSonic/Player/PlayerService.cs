@@ -496,6 +496,19 @@ namespace WinSonic.Player
             Raise(QueueChanged);
         }
 
+        /// <summary>Inserts a song right after the current one and plays it. The rest of the queue stays.</summary>
+        public void PlayInserted(Song song)
+        {
+            int index;
+            lock (_lock)
+            {
+                index = _current == null ? _entries.Count : _entries.IndexOf(_current) + 1;
+            }
+            Insert(index, new[] { song });
+            // Not Next(): after the queue has ended, inserting starts the song already, and Next would skip it.
+            PlayAt(index);
+        }
+
         /// <summary>Inserts songs right after the current one. If nothing is playing, they start playing.</summary>
         public void PlayNext(IReadOnlyList<Song> songs)
         {

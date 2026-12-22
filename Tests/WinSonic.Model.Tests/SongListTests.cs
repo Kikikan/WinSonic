@@ -12,6 +12,7 @@ public class SongListTests
     {
         public List<Song> Played { get; } = [];
         public void PlayNow(IReadOnlyList<Song> songs, int startIndex = 0) => Played.AddRange(songs.Skip(startIndex));
+        public void PlayInserted(Song song) => Played.Add(song);
         public void PlayNext(IReadOnlyList<Song> songs) { }
         public void Enqueue(IReadOnlyList<Song> songs) { }
     }

@@ -97,6 +97,51 @@ namespace WinSonic.Model.Api
             return response.ArtistInfo2;
         }
 
+        /// <summary>Songs like <paramref name="song"/>, the closest match first. Empty if the server knows none.</summary>
+        public static async Task<List<Song>> GetSimilarSongs(Song song, int count = 50)
+        {
+            // Not getSimilarSongs2, which only takes an artist's id.
+            var songs = await OrNone(async () => (await Execute<GetSimilarSongsSuccessResponse>(song.Server, "/rest/getSimilarSongs",
+                [("id", song.Id), ("count", count.ToString())])).SimilarSongs?.Song);
+            return [.. songs.Where(s => s.Id != song.Id).Select(s => new Song(s, song.Server))];
+        }
+
+        /// <summary>The most popular songs of a song's main artist. Empty if the server knows none.</summary>
+        public static async Task<List<Song>> GetTopSongs(Song song, int count = 50)
+        {
+            List<(string, string)> parameters = [];
+            if (song.MainArtist.Length > 0)
+            {
+                parameters.Add(("artist", song.MainArtist));
+            }
+            if (!string.IsNullOrEmpty(song.ArtistId) && (await song.Server.GetExtensions()).Supports("topSongsByArtistId"))
+            {
+                parameters.Add(("id", song.ArtistId));
+            }
+            if (parameters.Count == 0)
+            {
+                return [];
+            }
+            parameters.Add(("count", count.ToString()));
+            var songs = await OrNone(async () =>
+                (await Execute<GetTopSongsSuccessResponse>(song.Server, "/rest/getTopSongs", parameters)).TopSongs?.Song);
+            return [.. songs.Select(s => new Song(s, song.Server))];
+        }
+
+        /// <summary>For optional requests: no songs if the server doesn't have the request, or doesn't know what was asked about.</summary>
+        private static async Task<ICollection<Child>> OrNone(Func<Task<ICollection<Child>?>> request)
+        {
+            try
+            {
+                return await request() ?? [];
+            }
+            catch (Exception ex) when (ex is SubsonicApiException { Code: NotFound }
+                or HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.NotImplemented })
+            {
+                return [];
+            }
+        }
+
         public static async Task<List<DetailedArtist>> GetArtists(Server server)
         {
             var rs = await Execute<GetArtistsSuccessResponse>(server, "/rest/getArtists", []);
