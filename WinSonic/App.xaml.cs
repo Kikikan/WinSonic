@@ -45,6 +45,7 @@ namespace WinSonic
             UnhandledException += App_UnhandledException;
             TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
             Player.MediaPlayer.Volume = RoamingSettings.PlayerSettings.Volume;
+            Player.ReplayGain = RoamingSettings.PlayerSettings.ReplayGain;
             Player.MediaPlayer.VolumeChanged += MediaPlayer_VolumeChanged;
             string folder = UiTestMode.IsActive ? UiTestMode.CreateFolder() : Windows.Storage.ApplicationData.Current.LocalFolder.Path;
             QueueKeeper = new(Player, RoamingSettings.ServerSettings, folder);
@@ -104,6 +105,14 @@ namespace WinSonic
             RoamingSettings.StorageSettings.CacheLimitMb = megabytes;
             RoamingSettings.SaveSetting(RoamingSettings.StorageSettings);
             Songs.CacheLimit = RoamingSettings.StorageSettings.CacheLimitBytes;
+        }
+
+        /// <summary>Changes how the loudness of songs is evened out, from now on and for later starts.</summary>
+        internal void SetReplayGain(Model.Settings.ReplayGainMode mode)
+        {
+            RoamingSettings.PlayerSettings.ReplayGain = mode;
+            RoamingSettings.SaveSetting(RoamingSettings.PlayerSettings);
+            Player.ReplayGain = mode;
         }
 
         /// <summary>Turns log files on or off, from now on and for later starts.</summary>

@@ -24,6 +24,20 @@
                            Text="The quality of songs you download, which play without the server. A change applies to new downloads; download a song again to replace it."/>
                 <StackPanel x:Name="DownloadServerList" Spacing="8"/>
 
+                <TextBlock Text="Loudness" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold" Margin="0 16 0 0"/>
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
+                           Text="ReplayGain evens out how loud songs are. It works for songs whose files were scanned for it, if the server passes that on. Most music gets quieter, as only then quiet songs can be as loud."/>
+                <controls:SettingBar x:Name="ReplayGainBar" IconGlyph="&#xE9E9;" Title="ReplayGain">
+                    <ComboBox x:Name="ReplayGainBox" Width="160" Margin="16 0 0 0" DisplayMemberPath="DisplayName"
+                              AutomationProperties.Name="ReplayGain mode" SelectionChanged="ReplayGainBox_SelectionChanged"/>
+                </controls:SettingBar>
+                <InfoBar x:Name="NoReplayGainBar" Severity="Informational" IsClosable="False"
+                         Title="No ReplayGain values" Message="The playing song's volume isn't changed.">
+                    <InfoBar.ActionButton>
+                        <HyperlinkButton Content="How to add them" NavigateUri="https://github.com/Kikikan/WinSonic#adding-replaygain-values"/>
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
                 <TextBlock Text="Cache" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold" Margin="0 16 0 0"/>
                 <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
                            Text="Keeps songs you play on this device, so playing them again uses no data; the first time uses some more. When it is full, the songs you haven't played for the longest time make room. Downloads are kept separately."/>

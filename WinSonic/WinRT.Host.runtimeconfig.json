@@ -1,0 +1,13 @@
+{
+  "runtimeOptions": {
+    "tfm": "net11.0",
+    "rollForward": "LatestMinor",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "11.0.0"
+    }
+  },
+  "activatableClasses": {
+    "WinSonic.Player.GainEffect": "WinSonic.dll"
+  }
+}

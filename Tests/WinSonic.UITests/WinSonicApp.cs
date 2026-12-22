@@ -349,7 +349,7 @@ public sealed class WinSonicApp : IDisposable
 
     /// <summary>The accessible name of a control of the main window, e.g. "Pause" for the play button while playing.</summary>
     public string NameOf(string automationId) =>
-        MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId))?.Name ?? "";
+        MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId))?.Properties.Name.ValueOrDefault ?? ""; // Has none while a window is still loading.
 
     /// <summary>The title of the queue row marked as playing (its name ends with "Now playing").</summary>
     public string? PlayingInQueue() => MainWindow

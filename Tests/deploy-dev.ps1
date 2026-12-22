@@ -17,11 +17,25 @@ Start-Sleep -Milliseconds 500
 robocopy $out $layout /E /XD $layout /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copying the build to $layout failed (robocopy exit code $LASTEXITCODE)." }
 
-# Register only if the package isn't already installed from this folder: Windows refuses to re-register
-# the same version, and an existing registration already runs the files just copied.
-# (A changed Package.appxmanifest needs a Deploy from Visual Studio.)
+# Windows refuses to register the same version again, and an existing registration already runs the files just
+# copied. So register only if the package isn't installed from this folder, or its manifest changed: then with the
+# next version number, in the build output only. An update like this keeps the app's settings.
+$manifest = Join-Path $layout 'AppxManifest.xml'
+$registered = Join-Path $out 'RegisteredManifest.xml' # A copy of the last one registered here.
 $installed = Get-AppxPackage Kikikan.WinSonic
-if (-not $installed -or $installed.InstallLocation -ne $layout) {
-    Add-AppxPackage -Register (Join-Path $layout 'AppxManifest.xml') -ForceApplicationShutdown
+$isHere = $installed -and $installed.InstallLocation -eq $layout
+$isSame = (Test-Path $registered) -and (Get-FileHash $manifest).Hash -eq (Get-FileHash $registered).Hash
+if (-not $isHere -or -not $isSame) {
+    Copy-Item $manifest "$registered.new"
+    if ($isHere) {
+        $version = [version]$installed.Version
+        $xml = New-Object System.Xml.XmlDocument
+        $xml.PreserveWhitespace = $true
+        $xml.Load($manifest)
+        $xml.Package.Identity.Version = "$($version.Major).$($version.Minor).$($version.Build).$($version.Revision + 1)"
+        $xml.Save($manifest)
+    }
+    Add-AppxPackage -Register $manifest -ForceApplicationShutdown -ForceUpdateFromAnyVersion
+    Move-Item "$registered.new" $registered -Force
 }
 Write-Host "WinSonic now runs the build from $out"

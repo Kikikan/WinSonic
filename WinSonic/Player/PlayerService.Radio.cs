@@ -90,6 +90,7 @@ namespace WinSonic.Player
                 }
             }
             _automaticRecoveries = 0;
+            UpdateLevels();
             ConnectRadio();
             Raise(CurrentSongChanged, null);
         }

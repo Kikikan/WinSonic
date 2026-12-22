@@ -68,7 +68,7 @@ namespace WinSonic.Controls
             player.QueueChanged += Player_QueueChanged;
             player.RepeatModeChanged += Player_RepeatModeChanged;
             player.MediaPlayer.VolumeChanged += MediaPlayer_VolumeChanged;
-            player.MediaPlayer.IsMutedChanged += MediaPlayer_VolumeChanged;
+            player.IsMutedChanged += Player_IsMutedChanged;
             Favourites.Changed += Favourites_Changed;
             UpdateAll();
             positionTimer.Start();
@@ -88,7 +88,7 @@ namespace WinSonic.Controls
             player.QueueChanged -= Player_QueueChanged;
             player.RepeatModeChanged -= Player_RepeatModeChanged;
             player.MediaPlayer.VolumeChanged -= MediaPlayer_VolumeChanged;
-            player.MediaPlayer.IsMutedChanged -= MediaPlayer_VolumeChanged;
+            player.IsMutedChanged -= Player_IsMutedChanged;
             Favourites.Changed -= Favourites_Changed;
         }
 
@@ -97,6 +97,7 @@ namespace WinSonic.Controls
         private void Player_QueueChanged(object? sender, EventArgs e) => UpdateButtons();
         private void Player_RepeatModeChanged(object? sender, EventArgs e) => UpdateRepeat();
         private void Favourites_Changed(object? sender, FavouriteChange e) => UpdateFavourite();
+        private void Player_IsMutedChanged(object? sender, EventArgs e) => UpdateVolume();
         // From a background thread.
         private void MediaPlayer_VolumeChanged(MediaPlayer sender, object args) => DispatcherQueue.TryEnqueue(UpdateVolume);
 
@@ -163,15 +164,15 @@ namespace WinSonic.Controls
             updating = true;
             VolumeSlider.Value = Math.Round(media.Volume * 100);
             updating = false;
-            VolumeIcon.Glyph = media.IsMuted ? "" : media.Volume switch
+            VolumeIcon.Glyph = player.IsMuted ? "" : media.Volume switch
             {
                 0 => "",
                 < 0.34 => "",
                 < 0.67 => "",
                 _ => "",
             };
-            AutomationProperties.SetName(MuteButton, media.IsMuted ? "Unmute" : "Mute");
-            ToolTipService.SetToolTip(MuteButton, media.IsMuted ? "Unmute" : "Mute");
+            AutomationProperties.SetName(MuteButton, player.IsMuted ? "Unmute" : "Mute");
+            ToolTipService.SetToolTip(MuteButton, player.IsMuted ? "Unmute" : "Mute");
         }
 
         private void UpdatePosition()
@@ -207,7 +208,7 @@ namespace WinSonic.Controls
             if (!updating)
             {
                 player.MediaPlayer.Volume = e.NewValue / 100;
-                player.MediaPlayer.IsMuted = false;
+                player.IsMuted = false;
             }
         }
 
@@ -216,7 +217,7 @@ namespace WinSonic.Controls
         private void NextButton_Click(object sender, RoutedEventArgs e) => player.Next();
         private void StopRadioButton_Click(object sender, RoutedEventArgs e) => player.StopRadio();
         private void ShuffleButton_Click(object sender, RoutedEventArgs e) => player.ShuffleUpcoming();
-        private void MuteButton_Click(object sender, RoutedEventArgs e) => player.MediaPlayer.IsMuted = !player.MediaPlayer.IsMuted;
+        private void MuteButton_Click(object sender, RoutedEventArgs e) => player.IsMuted = !player.IsMuted;
 
         private void RepeatButton_Click(object sender, RoutedEventArgs e)
         {

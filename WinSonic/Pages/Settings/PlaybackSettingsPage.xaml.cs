@@ -7,11 +7,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WinSonic.Controls;
+using WinSonic.Model.Api;
+using WinSonic.Model.Settings;
+using WinSonic.Model.Util;
 using WinSonic.ViewModels;
 
 namespace WinSonic.Pages.Settings
 {
-    /// <summary>How music is played and kept: each server's streaming and download quality, and the cache.</summary>
+    /// <summary>How music is played and kept: each server's streaming and download quality, loudness, and the cache.</summary>
     public sealed partial class PlaybackSettingsPage : Page
     {
         /// <summary>The qualities to choose from, with their bitrate limits in kbps; 0 streams the original files.</summary>
@@ -53,18 +56,51 @@ namespace WinSonic.Pages.Settings
                     }),
                 });
             }
+            var modes = EnumExtensions.GetDisplayItems<ReplayGainMode>();
+            ReplayGainBox.ItemsSource = modes;
+            ReplayGainBox.SelectedItem = modes.Find(m => m.Value == App.Current.RoamingSettings.PlayerSettings.ReplayGain);
             SetUpCacheSizeSlider();
             ShowCacheSize();
             App.Current.Songs.Changed += Songs_Changed;
+            App.Current.Player.CurrentSongChanged += Player_CurrentSongChanged;
         }
 
         private void Page_Unloaded(object sender, RoutedEventArgs e)
         {
             App.Current.Songs.Changed -= Songs_Changed;
+            App.Current.Player.CurrentSongChanged -= Player_CurrentSongChanged;
             if (cacheSizeTimer.IsEnabled)
             {
                 ApplyCacheSize(); // Left right after choosing.
             }
+        }
+
+        private void ReplayGainBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ReplayGainBox.SelectedItem is not EnumDisplayItem<ReplayGainMode> { Value: var mode })
+            {
+                return;
+            }
+            ReplayGainBar.Description = mode switch
+            {
+                ReplayGainMode.Auto => "By album where songs of the same album follow each other in the queue, otherwise by track",
+                ReplayGainMode.Track => "Every song is about as loud as the others",
+                ReplayGainMode.Album => "Every album is about as loud as the others, and its quiet songs stay quiet",
+                _ => "Songs play as they are",
+            };
+            if (mode != App.Current.RoamingSettings.PlayerSettings.ReplayGain) // Showing the saved mode isn't a change.
+            {
+                App.Current.SetReplayGain(mode);
+            }
+            ShowMissingReplayGain();
+        }
+
+        private void Player_CurrentSongChanged(object? sender, Song? e) => ShowMissingReplayGain();
+
+        private void ShowMissingReplayGain()
+        {
+            NoReplayGainBar.IsOpen = App.Current.Player.ReplayGain != ReplayGainMode.Off
+                && App.Current.Player.CurrentSong is Song song && !Loudness.HasValues(song);
         }
 
         private void Songs_Changed(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ShowCacheSize);

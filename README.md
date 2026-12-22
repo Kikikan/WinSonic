@@ -16,6 +16,7 @@ A modern music streaming client for Windows, compatible with the Subsonic API an
 * **Offline Downloads**: Keep songs, albums and playlists on your device and play them without the server. Downloads have their own quality setting, and the server does the converting.
 * **Cache**: Songs you play stay on your device, up to a size you choose (1 GB by default), so playing them again uses no data.
 * **Internet Radio**: Play the stations your server lists, with the current track's title, and manage them.
+* **ReplayGain**: Evens out how loud songs are, by track, by album, or whichever fits the queue. Quiet songs are boosted without distortion. Needs a server that sends ReplayGain values. Off by default.
 * **Gapless Playback**: Experience uninterrupted listening between tracks.
 * **Media Controls**: System media transport controls, global hotkeys, and taskbar integration.
 * **Themes**: Light and dark themes based on system preference.
@@ -76,6 +77,16 @@ Alternatively, clone and build from source. Use Visual Studio for development.
    * On the **Radio** page, double-click a station to play it. The queue is kept: stop the radio to return to it. Adding, editing and deleting stations is hidden if the server says your account is not an administrator.
    * WinSonic starts with the queue you last used, paused. If another app saved a newer one on your server, it starts with that one. A queue with songs from several servers is only remembered on this device.
    * To view the **Now Playing** queue, click on the currently playing song next to the media controls.
+
+### Adding ReplayGain values
+
+ReplayGain (**Settings** → **Playback**) only changes songs that have ReplayGain values. These are [tags in your music files](https://en.wikipedia.org/wiki/ReplayGain#Metadata), which your server passes on to WinSonic. If songs have none:
+
+1. Add them to your music files with a tool such as [rsgain](https://github.com/complexlogic/rsgain) or [foobar2000](https://www.foobar2000.org/). This changes the files' tags, not their sound.
+2. Rescan the library on your server.
+3. In WinSonic, add the songs to the queue again. Songs you downloaded before need to be downloaded again.
+
+If the values are still missing, your server may not support them: it has to send the OpenSubsonic `replayGain` field.
 
 ---
 

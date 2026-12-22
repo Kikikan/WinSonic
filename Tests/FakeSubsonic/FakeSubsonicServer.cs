@@ -10,8 +10,12 @@ using System.Web;
 namespace FakeSubsonic;
 
 /// <summary>A song in the fake library.</summary>
+/// <param name="Tone">How loud a tone to play, from 0 to 1, instead of silence.</param>
+/// <param name="Flac">Send the tone as FLAC instead of WAV, which Windows reads differently.</param>
+/// <param name="TrackGain">ReplayGain in dB, like <paramref name="AlbumGain"/>.</param>
 public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180,
-    int BitRate = 0, string? Genre = null, string? FeaturedArtist = null);
+    int BitRate = 0, string? Genre = null, string? FeaturedArtist = null,
+    double Tone = 0, bool Flac = false, double? TrackGain = null, double? AlbumGain = null);
 
 /// <summary>A radio station in the server's list.</summary>
 public record FakeStation(string Id, string Name, string StreamUrl, string? HomePageUrl = null);
@@ -171,30 +175,36 @@ public sealed class FakeSubsonicServer : IDisposable
             {
                 return;
             }
+            // At the same time, like real servers: Windows asks for another part of a song while it still gets the first one.
+            _ = Task.Run(() => Answer(context));
+        }
+    }
+
+    private void Answer(HttpListenerContext context)
+    {
+        try
+        {
+            Handle(context);
+        }
+        catch (Exception)
+        {
             try
             {
-                Handle(context);
+                context.Response.StatusCode = 500;
             }
-            catch (Exception)
+            catch (InvalidOperationException)
             {
-                try
-                {
-                    context.Response.StatusCode = 500;
-                }
-                catch (InvalidOperationException)
-                {
-                    // Already being sent: the client hung up, as radio clients do once they have seen enough.
-                }
+                // Already being sent: the client hung up, as radio clients do once they have seen enough.
             }
-            finally
+        }
+        finally
+        {
+            try
             {
-                try
-                {
-                    context.Response.Close();
-                }
-                catch (Exception ex) when (ex is HttpListenerException or InvalidOperationException)
-                {
-                }
+                context.Response.Close();
+            }
+            catch (Exception ex) when (ex is HttpListenerException or InvalidOperationException)
+            {
             }
         }
     }
@@ -567,7 +577,8 @@ public sealed class FakeSubsonicServer : IDisposable
         ["id"] = song.Id, ["isDir"] = false, ["title"] = song.Title,
         ["artist"] = song.FeaturedArtist == null ? song.Artist : $"{song.Artist} feat. {song.FeaturedArtist}", ["album"] = song.Album,
         ["artistId"] = ArtistId(song.Artist), ["albumId"] = AlbumId(song), ["played"] = "",
-        ["genre"] = song.Genre, ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = "audio/wav", ["suffix"] = "wav",
+        ["genre"] = song.Genre, ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = song.Flac ? "audio/flac" : "audio/wav", ["suffix"] = song.Flac ? "flac" : "wav",
+        ["replayGain"] = new JsonObject { ["trackGain"] = song.TrackGain, ["albumGain"] = song.AlbumGain },
     };
 
     // Like some real servers, "played" is "" for something never played instead of being left out.
@@ -636,7 +647,14 @@ public sealed class FakeSubsonicServer : IDisposable
             context.Response.Abort();
             return;
         }
-        WriteBytes(context, "audio/wav", SilentWav.Value);
+        string? id = context.Request.QueryString["id"];
+        var song = Songs.FirstOrDefault(s => s.Id == id);
+        if (song is { Flac: true })
+        {
+            WriteRange(context, "audio/flac", ToneFlacs.GetOrAdd(song.Tone, CreateToneFlac));
+            return;
+        }
+        WriteBytes(context, "audio/wav", song is { Tone: > 0 } ? CreateToneWav(song.Tone) : SilentWav.Value);
     }
 
     private static void WriteBytes(HttpListenerContext context, string contentType, byte[] bytes)
@@ -661,6 +679,95 @@ public sealed class FakeSubsonicServer : IDisposable
         w.Write(Enumerable.Repeat((byte)128, dataLength).ToArray()); // 128 is silence for 8-bit audio
         return ms.ToArray();
     });
+
+    /// <summary>Two minutes of a 440 Hz tone (8 kHz, 16-bit mono).</summary>
+    private static byte[] CreateToneWav(double level)
+    {
+        const int sampleRate = 8000, samples = sampleRate * 120;
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write("RIFF"u8); w.Write(36 + samples * 2); w.Write("WAVE"u8);
+        w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(sampleRate); w.Write(sampleRate * 2); w.Write((short)2); w.Write((short)16);
+        w.Write("data"u8); w.Write(samples * 2);
+        for (int i = 0; i < samples; i++)
+        {
+            w.Write((short)(level * short.MaxValue * Math.Sin(2 * Math.PI * 440 * i / sampleRate)));
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>Sends the part of a file that was asked for, as real servers do for songs.</summary>
+    private static void WriteRange(HttpListenerContext context, string contentType, byte[] bytes)
+    {
+        int from = 0, to = bytes.Length - 1;
+        context.Response.AddHeader("Accept-Ranges", "bytes");
+        if (context.Request.Headers["Range"] is string range)
+        {
+            string[] ends = range["bytes=".Length..].Split('-');
+            from = int.Parse(ends[0]);
+            to = ends[1] == "" ? to : Math.Min(to, int.Parse(ends[1]));
+            context.Response.StatusCode = 206;
+            context.Response.AddHeader("Content-Range", $"bytes {from}-{to}/{bytes.Length}");
+        }
+        context.Response.ContentType = contentType;
+        context.Response.ContentLength64 = to - from + 1;
+        context.Response.OutputStream.Write(bytes, from, to - from + 1);
+    }
+
+    private static readonly ConcurrentDictionary<double, byte[]> ToneFlacs = new();
+
+    /// <summary>
+    /// Two minutes of a 440 Hz tone (48 kHz, 16-bit stereo) in FLAC's uncompressed form. That makes 23 MB: Windows
+    /// has trouble seeking only in files that take a while to load.
+    /// </summary>
+    private static byte[] CreateToneFlac(double level)
+    {
+        const int sampleRate = 48000, blockSize = 4096, blocks = sampleRate * 120 / blockSize;
+        using var ms = new MemoryStream();
+        ms.Write("fLaC"u8);
+        ms.Write([0x80, 0, 0, 34, blockSize >> 8, 0, blockSize >> 8, 0, 0, 0, 0, 0, 0, 0]); // The last header: STREAMINFO.
+        ulong format = (ulong)sampleRate << 44 | 1UL << 41 | 15UL << 36 | blocks * blockSize; // 2 channels, 16 bits.
+        for (int shift = 56; shift >= 0; shift -= 8)
+        {
+            ms.WriteByte((byte)(format >> shift));
+        }
+        ms.Write(new byte[16]); // No checksum.
+        for (int block = 0; block < blocks; block++)
+        {
+            List<byte> frame = [0xFF, 0xF8, 0xCA, 0x18, .. Encoding.UTF8.GetBytes(((char)block).ToString())];
+            frame.Add((byte)Crc(frame, 8, 0x07));
+            for (int channel = 0; channel < 2; channel++)
+            {
+                frame.Add(0x02); // The samples follow as they are.
+                for (int i = 0; i < blockSize; i++)
+                {
+                    short sample = (short)(level * short.MaxValue * Math.Sin(2 * Math.PI * 440 * (block * blockSize + i) / sampleRate));
+                    frame.Add((byte)(sample >> 8));
+                    frame.Add((byte)sample);
+                }
+            }
+            int crc = Crc(frame, 16, 0x8005);
+            frame.Add((byte)(crc >> 8));
+            frame.Add((byte)crc);
+            ms.Write([.. frame]);
+        }
+        return ms.ToArray();
+    }
+
+    private static int Crc(List<byte> data, int bits, int polynomial)
+    {
+        int crc = 0;
+        foreach (byte b in data)
+        {
+            crc ^= b << (bits - 8);
+            for (int i = 0; i < 8; i++)
+            {
+                crc = (crc << 1) ^ ((crc >> (bits - 1) & 1) * polynomial);
+            }
+            crc &= (1 << bits) - 1;
+        }
+        return crc;
+    }
 
     private static (HttpListener, int Port) Listen()
     {

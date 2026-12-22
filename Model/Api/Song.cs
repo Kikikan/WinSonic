@@ -4,6 +4,8 @@
     {
         public string Title { get; private set; }
         public string Album { get; private set; }
+        /// <summary>The id of <see cref="Album"/>, or null if the server didn't say.</summary>
+        public string? AlbumId { get; private set; }
         public string Artist { get; private set; }
         /// <summary>The id of <see cref="Artist"/>, or null if the server didn't say.</summary>
         public string? ArtistId { get; private set; }
@@ -22,12 +24,19 @@
         public int Duration { get; private set; }
         /// <summary>Bitrate of the original file in kbps, or 0 if the server didn't say.</summary>
         public int BitRate { get; private set; }
+        /// <summary>ReplayGain in dB to make this song as loud as others, or null if the server didn't say.</summary>
+        public double? TrackGain { get; private set; }
+        /// <summary>ReplayGain in dB to make its album as loud as others, or null if the server didn't say.</summary>
+        public double? AlbumGain { get; private set; }
+        /// <summary>What the server suggests in dB for songs without the other two, or null.</summary>
+        public double? FallbackGain { get; private set; }
         public SubsonicApiHelper.StarType Type => SubsonicApiHelper.StarType.Song;
 
         public Song(Child child, Server server) : base(child.Id, server)
         {
             Title = child.Title;
             Album = child.Album ?? "";
+            AlbumId = child.AlbumId;
             Artist = child.Artist ?? "";
             ArtistId = child.ArtistId;
             MainArtist = child.Artists?.FirstOrDefault(a => a.Id == ArtistId)?.Name ?? Artist;
@@ -37,6 +46,10 @@
             Duration = child.Duration ?? 0;
             ContentType = child.ContentType;
             BitRate = child.BitRate ?? 0;
+            // Its base gain is left out: that is part of the file, and decoders apply it.
+            TrackGain = child.ReplayGain?.TrackGain;
+            AlbumGain = child.ReplayGain?.AlbumGain;
+            FallbackGain = child.ReplayGain?.FallbackGain;
             CoverArtId = child.CoverArt;
             CoverImageUri = server.BuildUri("getCoverArt", ("id", child.CoverArt));
             StreamUri = server.BuildUri("stream", ("id", Id), ("format", "raw"), ("estimateContentLength", "true"));

@@ -11,6 +11,7 @@
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <None Remove="Controls\SettingBar.xaml" />
@@ -65,6 +66,16 @@
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4188" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.250513003" />
+    <!-- Only for the files below. -->
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+  <!-- What Windows creates the ReplayGain effect with; see Player\GainEffect.cs. The effect shares its state with the player,
+       so it has to be loaded with the rest of the app instead of apart from it. -->
+  <ItemGroup>
+    <Content Include="$(PkgMicrosoft_Windows_CsWinRT)\hosting\$(Platform)\native\WinRT.Host.dll" Link="WinRT.Host.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(PkgMicrosoft_Windows_CsWinRT)\lib\net8.0\WinRT.Host.Shim.dll" Link="WinRT.Host.Shim.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="WinRT.Host.runtimeconfig.json" CopyToOutputDirectory="PreserveNewest" />
+    <RuntimeHostConfigurationOption Include="CSWINRT_LOAD_COMPONENTS_IN_DEFAULT_ALC" Value="true" />
   </ItemGroup>
   <ItemGroup>
     <Page Update="Pages\Control\PictureControlPage.xaml">
