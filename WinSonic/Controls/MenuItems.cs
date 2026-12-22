@@ -14,6 +14,7 @@ namespace WinSonic.Controls
         }
 
         public const string PlayGlyph = "\uE768";
+        public const string ShuffleGlyph = "\uE8B1";
         public const string PlayNextGlyph = "\uE893";
         public const string AddToQueueGlyph = "\uE710";
         public const string HeartGlyph = "\uEB51";

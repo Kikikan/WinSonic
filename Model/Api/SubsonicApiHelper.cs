@@ -310,6 +310,30 @@ namespace WinSonic.Model.Api
             }
         }
 
+        public static async Task<List<Genre>> GetGenres(Server server)
+        {
+            var rs = await Execute<GetGenresSuccessResponse>(server, "/rest/getGenres", []);
+            return [.. rs.Genres?.Genre ?? []];
+        }
+
+        /// <summary>Every song of a genre, one page at a time.</summary>
+        /// <param name="pageSize">500 is the most a server gives at once.</param>
+        public static async Task<List<Song>> GetSongsByGenre(Server server, string genre, int pageSize = 500)
+        {
+            List<Song> songs = [];
+            while (true)
+            {
+                var rs = await Execute<GetSongsByGenreSuccessResponse>(server, "/rest/getSongsByGenre",
+                    [("genre", genre), ("count", pageSize.ToString()), ("offset", songs.Count.ToString())]);
+                var page = (rs.SongsByGenre?.Song ?? []).Select(s => new Song(s, server)).ToList();
+                songs.AddRange(page);
+                if (page.Count < pageSize)
+                {
+                    return songs;
+                }
+            }
+        }
+
         public static async Task<List<Playlist>> GetPlaylists(Server server)
         {
             var rs = await Execute<GetPlaylistsSuccessResponse>(server, "/rest/getPlaylists", []);

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using FakeSubsonic;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
@@ -10,7 +11,7 @@ using FlaUI.UIA3;
 namespace WinSonic.UITests;
 
 /// <summary>
-/// The installed WinSonic development package, started in UI test mode against a fake server with 30 songs.
+/// The installed WinSonic development package, started in UI test mode against a fake server with 30 songs, all of the genre Test Genre.
 /// Test mode uses separate settings, so the user's own servers and credentials are never touched.
 /// </summary>
 public sealed class WinSonicApp : IDisposable
@@ -19,7 +20,7 @@ public sealed class WinSonicApp : IDisposable
     private static readonly string AppUserModelId =
         Environment.GetEnvironmentVariable("WINSONIC_AUMID") ?? "Kikikan.WinSonic_we7jmx2j2xntw!App";
 
-    public FakeSubsonicServer Server { get; } = FakeSubsonicServer.WithSongs(30);
+    public FakeSubsonicServer Server { get; } = FakeSubsonicServer.WithSongs(30, genre: "Test Genre");
     public UIA3Automation Automation { get; } = new();
     public Application App { get; }
     public Window MainWindow { get; }
@@ -52,11 +53,48 @@ public sealed class WinSonicApp : IDisposable
             ?? throw new InvalidOperationException("WinSonic started but showed no window.");
     }
 
+    /// <summary>
+    /// Mouse and keyboard input goes to whatever window is in front. Windows often refuses a background process, like the
+    /// test runner, the foreground, and says nothing: the clicks then land in another program.
+    /// </summary>
+    private void BringToFront()
+    {
+        for (int attempt = 0; attempt < 5 && !IsInFront(); attempt++)
+        {
+            // Windows lets a process that has just sent input choose the foreground window, so hold Alt meanwhile.
+            using (Keyboard.Pressing(VirtualKeyShort.ALT))
+            {
+                SetForegroundWindow(MainWindow.Properties.NativeWindowHandle.Value);
+            }
+            Retry.WhileFalse(IsInFront, TimeSpan.FromSeconds(1));
+        }
+        Assert.True(IsInFront(), "WinSonic could not be brought to the foreground, so it can't be clicked.");
+    }
+
+    // Any of its windows: menus and the mini player are windows of their own.
+    private bool IsInFront()
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out int processId);
+        return processId == App.ProcessId;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+
     public void OpenPage(string name)
     {
-        MainWindow.SetForeground();
+        BringToFront();
         var item = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByName(name)), TimeSpan.FromSeconds(10)).Result;
-        Assert.True(item != null, $"No '{name}' navigation item. Named elements: {DescribeNamedElements()}");
+        if (item == null)
+        {
+            Assert.Fail($"No '{name}' navigation item. Named elements: {DescribeNamedElements()}");
+        }
         WaitUntilSettled(item);
         item.Click();
     }
@@ -71,8 +109,11 @@ public sealed class WinSonicApp : IDisposable
             .FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
             .FirstOrDefault(e => e.Name.Contains(title + ",", StringComparison.Ordinal)),
             TimeSpan.FromSeconds(15)).Result;
-        Assert.True(row != null, $"No row for '{title}' appeared. Requests to the test server: " +
-            $"{string.Join(", ", Server.Requests.Select(r => r.Endpoint))}. Named elements: {DescribeNamedElements()}");
+        if (row == null)
+        {
+            Assert.Fail($"No row for '{title}' appeared. Requests to the test server: " +
+                $"{string.Join(", ", Server.Requests.Select(r => r.Endpoint))}. Named elements: {DescribeNamedElements()}");
+        }
         // Rows just past the visible area exist too (the list prepares a few ahead) but can't be clicked.
         if (row.Patterns.ScrollItem.TryGetPattern(out var scrollItem))
         {
@@ -86,8 +127,10 @@ public sealed class WinSonicApp : IDisposable
     /// Waits until an element stops moving. Input that arrives while a page is still animating in is dropped,
     /// so clicking a row the moment it appears can do nothing.
     /// </summary>
-    private static void WaitUntilSettled(AutomationElement element)
+    private void WaitUntilSettled(AutomationElement element)
     {
+        // Every click goes through here.
+        BringToFront();
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         var last = element.BoundingRectangle;
         int stable = 0;
@@ -101,14 +144,45 @@ public sealed class WinSonicApp : IDisposable
     }
 
     /// <summary>Clicks something by the text it shows, e.g. an album's title on the albums page.</summary>
-    public void ClickText(string text)
+    public void ClickText(string text) => Text(text).Click();
+
+    /// <summary>
+    /// A genre on the genres page, by its accessible name, "Name, 1 album · 30 songs". Its name alone is also the header of
+    /// its own page, which can still be showing while the genres page comes back.
+    /// </summary>
+    public AutomationElement GenreTile(string name)
+    {
+        var tile = Retry.WhileNull(() => MainWindow
+            .FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
+            .FirstOrDefault(e => e.Name.StartsWith(name + ", ", StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(15)).Result;
+        if (tile == null)
+        {
+            Assert.Fail($"No genre '{name}'. Named elements: {DescribeNamedElements()}");
+        }
+        WaitUntilSettled(tile);
+        return tile;
+    }
+
+    /// <summary>Picks a command from the open menu.</summary>
+    public void MenuCommand(string command)
+    {
+        var item = Retry.WhileNull(() => FindInAnyWindow(command), TimeSpan.FromSeconds(5)).Result;
+        Assert.True(item != null, $"The menu has no '{command}'.");
+        item.Click();
+    }
+
+    private AutomationElement Text(string text)
     {
         var element = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf =>
             cf.ByControlType(ControlType.Text).And(cf.ByName(text)).And(cf.ByClassName("TextBlock"))), TimeSpan.FromSeconds(15)).Result;
-        Assert.True(element != null, $"'{text}' did not appear. Requests to the test server: " +
-            $"{string.Join(", ", Server.Requests.Select(r => r.Endpoint))}. Named elements: {DescribeNamedElements()}");
+        if (element == null)
+        {
+            Assert.Fail($"'{text}' did not appear. Requests to the test server: " +
+                $"{string.Join(", ", Server.Requests.Select(r => r.Endpoint))}. Named elements: {DescribeNamedElements()}");
+        }
         WaitUntilSettled(element);
-        element.Click();
+        return element;
     }
 
     /// <summary>Right-clicks a row and picks a command from its menu, e.g. "Add to Queue".</summary>
@@ -133,7 +207,7 @@ public sealed class WinSonicApp : IDisposable
     /// <summary>Opens the player page, whose queue tab is shown first.</summary>
     public void OpenQueue()
     {
-        MainWindow.SetForeground();
+        BringToFront();
         var button = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("SongInfoButton")),
             TimeSpan.FromSeconds(5)).Result;
         Assert.True(button != null, "The current song button is missing.");
@@ -164,7 +238,10 @@ public sealed class WinSonicApp : IDisposable
     {
         var element = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId)),
             TimeSpan.FromSeconds(5)).Result;
-        Assert.True(element != null, $"No '{automationId}'. Named elements: {DescribeNamedElements()}");
+        if (element == null)
+        {
+            Assert.Fail($"No '{automationId}'. Named elements: {DescribeNamedElements()}");
+        }
         WaitUntilSettled(element);
         element.Click();
     }
@@ -174,7 +251,10 @@ public sealed class WinSonicApp : IDisposable
     {
         var element = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId)),
             TimeSpan.FromSeconds(5)).Result;
-        Assert.True(element != null, $"No '{automationId}'. Named elements: {DescribeNamedElements()}");
+        if (element == null)
+        {
+            Assert.Fail($"No '{automationId}'. Named elements: {DescribeNamedElements()}");
+        }
         return element.Patterns.Toggle.Pattern.ToggleState.Value == ToggleState.On;
     }
 
@@ -190,7 +270,10 @@ public sealed class WinSonicApp : IDisposable
         .Select(name => name.Split(", ")[1])
         .FirstOrDefault();
 
-    /// <summary>What UI Automation sees in the main window, for failure messages.</summary>
+    /// <summary>
+    /// What UI Automation sees in the main window, for failure messages. Call it only once something has failed, not in an
+    /// argument of Assert.True: walking the window while a page changes throws for elements that are just going away.
+    /// </summary>
     private string DescribeNamedElements() => string.Join("; ", MainWindow.FindAllDescendants()
         .Where(e => !string.IsNullOrEmpty(e.Properties.Name.ValueOrDefault))
         .Take(40)

@@ -15,6 +15,8 @@ namespace WinSonic.Persistence
 
         public AlbumSettingGroup AlbumSettings { get; private set; }
 
+        public GenreSettingGroup GenreSettings { get; private set; }
+
         public BehaviorSettingGroup BehaviorSettings { get; private set; }
 
         public LoggingSettingGroup LoggingSettings { get; private set; }
@@ -32,6 +34,7 @@ namespace WinSonic.Persistence
             roaming = container;
             PlayerSettings = CreateSettings<PlayerSettingGroup, Dictionary<string, string>>();
             AlbumSettings = CreateSettings<AlbumSettingGroup, Dictionary<string, string>>();
+            GenreSettings = CreateSettings<GenreSettingGroup, Dictionary<string, string>>();
             BehaviorSettings = CreateSettings<BehaviorSettingGroup, Dictionary<string, string>>();
             LoggingSettings = CreateSettings<LoggingSettingGroup, Dictionary<string, string>>();
             ServerSettings = CreateSettings<ServerSettingGroup, List<Dictionary<string, string>>>(

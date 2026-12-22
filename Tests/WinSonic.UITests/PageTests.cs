@@ -31,6 +31,32 @@ public sealed class PageTests(WinSonicApp app) : IClassFixture<WinSonicApp>
     }
 
     [Fact]
+    public void Genres_page_opens_a_genre_with_its_albums_and_songs()
+    {
+        app.OpenPage("Genres");
+        app.GenreTile("Test Genre").Click();
+        app.ClickText("Test Album");
+        app.Row("Test Song 0001");
+
+        app.Click("NavigationViewBackButton");
+        app.Click("GenreSongsTab");
+
+        app.Row("Test Song 0001");
+        AssertNoError();
+    }
+
+    [Fact]
+    public async Task A_genre_can_be_played_from_its_right_click_menu()
+    {
+        app.OpenPage("Genres");
+        app.GenreTile("Test Genre").RightClick();
+        app.MenuCommand("Play Now");
+
+        Assert.True(await app.WaitUntilPlaying("song-0001"), "The genre did not start playing.");
+        AssertNoError();
+    }
+
+    [Fact]
     public void Playlists_page_opens_a_playlist_with_its_songs()
     {
         app.OpenPage("Playlists");

@@ -11,7 +11,7 @@ namespace FakeSubsonic;
 
 /// <summary>A song in the fake library.</summary>
 public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180,
-    int BitRate = 0);
+    int BitRate = 0, string? Genre = null);
 
 /// <summary>A radio station in the server's list.</summary>
 public record FakeStation(string Id, string Name, string StreamUrl, string? HomePageUrl = null);
@@ -114,12 +114,12 @@ public sealed class FakeSubsonicServer : IDisposable
         _ = Task.Run(Serve);
     }
 
-    public static FakeSubsonicServer WithSongs(int count, string pathPrefix = "")
+    public static FakeSubsonicServer WithSongs(int count, string pathPrefix = "", string? genre = null)
     {
         var server = new FakeSubsonicServer(pathPrefix: pathPrefix);
         for (int i = 1; i <= count; i++)
         {
-            server.Songs.Add(new FakeSong($"song-{i:D4}", $"Test Song {i:D4}"));
+            server.Songs.Add(new FakeSong($"song-{i:D4}", $"Test Song {i:D4}", Genre: genre));
         }
         return server;
     }
@@ -405,7 +405,30 @@ public sealed class FakeSubsonicServer : IDisposable
         },
         "getAlbumList2" => new()
         {
-            ["albumList2"] = new JsonObject { ["album"] = Array(Albums.Skip(Int("offset", query, 0)).Take(Int("size", query, 10)).Select(AlbumJson)) },
+            ["albumList2"] = new JsonObject
+            {
+                ["album"] = Array(Albums.Where(a => query["type"] != "byGenre" || a.Any(s => s.Genre == query["genre"]))
+                    .Skip(Int("offset", query, 0)).Take(Int("size", query, 10)).Select(AlbumJson)),
+            },
+        },
+        "getGenres" => new()
+        {
+            ["genres"] = new JsonObject
+            {
+                ["genre"] = Array(Songs.Where(s => s.Genre != null).GroupBy(s => s.Genre!).Select(g => new JsonObject
+                {
+                    ["value"] = g.Key, ["songCount"] = g.Count(), ["albumCount"] = g.Select(AlbumId).Distinct().Count(),
+                })),
+            },
+        },
+        // Like real servers, at most 500 at a time.
+        "getSongsByGenre" => new()
+        {
+            ["songsByGenre"] = new JsonObject
+            {
+                ["song"] = Array(Songs.Where(s => s.Genre == query["genre"])
+                    .Skip(Int("offset", query, 0)).Take(Math.Min(Int("count", query, 10), 500)).Select(SongJson)),
+            },
         },
         "getAlbum" => new()
         {
@@ -472,7 +495,7 @@ public sealed class FakeSubsonicServer : IDisposable
         ["bitRate"] = song.BitRate > 0 ? song.BitRate : null,
         ["id"] = song.Id, ["isDir"] = false, ["title"] = song.Title, ["artist"] = song.Artist, ["album"] = song.Album,
         ["artistId"] = ArtistId(song.Artist), ["albumId"] = AlbumId(song), ["played"] = "",
-        ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = "audio/wav", ["suffix"] = "wav",
+        ["genre"] = song.Genre, ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = "audio/wav", ["suffix"] = "wav",
     };
 
     // Like some real servers, "played" is "" for something never played instead of being left out.

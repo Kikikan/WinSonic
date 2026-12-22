@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using WinSonic.Model.Api;
 using WinSonic.Pages.Dialog;
@@ -26,6 +27,20 @@ namespace WinSonic.Controls
             menu.Items.Add(Item("Add to Playlist…", AddToPlaylistGlyph, async () => await AddToPlaylist(await songs(), page)));
             return menu;
         }
+
+        /// <summary>The right-click menu of a genre.</summary>
+        public static MenuFlyout Create(MusicGenre genre)
+        {
+            var menu = new MenuFlyout();
+            menu.Items.Add(Item("Play Now", PlayGlyph, async () => PlayNow(await genre.GetSongs())));
+            menu.Items.Add(Item("Shuffle Play", ShuffleGlyph, async () => ShufflePlay(await genre.GetSongs())));
+            menu.Items.Add(Item("Play Next", PlayNextGlyph, async () => PlayNext(await genre.GetSongs())));
+            menu.Items.Add(Item("Add to Queue", AddToQueueGlyph, async () => AddToQueue(await genre.GetSongs())));
+            return menu;
+        }
+
+        /// <summary>Plays the songs in random order.</summary>
+        public static void ShufflePlay(List<Song> songs) => PlayNow([.. songs.OrderBy(_ => Random.Shared.Next())]);
 
         public static void PlayNow(List<Song> songs) => App.Current.Player.PlayNow(songs);
 
