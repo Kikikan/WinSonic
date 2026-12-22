@@ -62,6 +62,11 @@
                         <FontIcon Glyph="&#xE710;" />
                     </AppBarButton.Icon>
                 </AppBarButton>
+                <AppBarButton x:Name="DownloadButton" Click="DownloadButton_Click" ToolTipService.ToolTip="Download">
+                    <AppBarButton.Icon>
+                        <FontIcon Glyph="&#xE896;" />
+                    </AppBarButton.Icon>
+                </AppBarButton>
                 <AppBarSeparator />
                 <AppBarButton x:Name="EditButton" Click="EditButton_Click" ToolTipService.ToolTip="Edit" IsEnabled="{x:Bind IsOwner, Mode=OneWay}">
                     <AppBarButton.Icon>

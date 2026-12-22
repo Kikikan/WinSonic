@@ -97,6 +97,12 @@ public sealed class FakeSubsonicServer : IDisposable
     /// <summary>The saved play queue, or null.</summary>
     public FakeQueue? PlayQueue { get; set; }
 
+    /// <summary>Refuse downloads, as for a user who isn't allowed to; streaming still works.</summary>
+    public bool DownloadsForbidden { get; set; }
+
+    /// <summary>Hang up halfway through every song sent while this is set.</summary>
+    public bool CutStreams { get; set; }
+
     /// <summary>Endpoints this server doesn't have, which answer with 404.</summary>
     public HashSet<string> MissingEndpoints { get; } = [];
 
@@ -282,10 +288,14 @@ public sealed class FakeSubsonicServer : IDisposable
                     context.Response.StatusCode = 500;
                     return;
                 }
-                WriteBytes(context, "audio/wav", SilentWav.Value);
+                WriteSong(context);
                 return;
+            case "download" when DownloadsForbidden:
+                WriteJson(context, "failed", Failed(50, "User is not authorized for the given operation."));
+                return;
+            case "download":
             case "getTranscodeStream":
-                WriteBytes(context, "audio/wav", SilentWav.Value);
+                WriteSong(context);
                 return;
             case "getTranscodeDecision":
                 WriteJson(context, "ok", new() { ["transcodeDecision"] = TranscodeDecision(body) });
@@ -614,6 +624,19 @@ public sealed class FakeSubsonicServer : IDisposable
         body["openSubsonic"] = true;
         var json = new JsonObject { ["subsonic-response"] = body };
         WriteBytes(context, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json.ToJsonString()));
+    }
+
+    private void WriteSong(HttpListenerContext context)
+    {
+        if (CutStreams)
+        {
+            context.Response.ContentType = "audio/wav";
+            context.Response.ContentLength64 = SilentWav.Value.Length;
+            context.Response.OutputStream.Write(SilentWav.Value, 0, SilentWav.Value.Length / 2);
+            context.Response.Abort();
+            return;
+        }
+        WriteBytes(context, "audio/wav", SilentWav.Value);
     }
 
     private static void WriteBytes(HttpListenerContext context, string contentType, byte[] bytes)

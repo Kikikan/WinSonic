@@ -25,6 +25,9 @@ namespace WinSonic.Controls
                 var (dialog, result) = AddToPlaylistDialog.CreateDialog(page, song);
                 AddToPlaylistDialog.ProcessDialog(await dialog.ShowAsync(), result);
             }));
+            menu.Items.Add(App.Current.Songs.IsDownloaded(song)
+                ? Item("Remove Download", DeleteGlyph, () => App.Current.Songs.Remove([song]))
+                : Item("Download", DownloadGlyph, () => App.Current.Download([song])));
             return menu;
         }
     }

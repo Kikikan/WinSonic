@@ -87,6 +87,12 @@ public sealed partial class SongCollectionCommandBar : UserControl, INotifyPrope
         await SongCollectionMenu.AddToPlaylist(Songs, GetContainingPage(this));
     }
 
+    private async void DownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        await CheckSongs();
+        SongCollectionMenu.Download(Songs, FavObj, ApiObj);
+    }
+
     private static Page GetContainingPage(DependencyObject? obj)
     {
         while (obj != null)

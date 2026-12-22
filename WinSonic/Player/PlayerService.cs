@@ -10,6 +10,7 @@ using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Storage.Streams;
 using WinSonic.Model.Api;
+using WinSonic.ViewModels;
 
 namespace WinSonic.Player
 {
@@ -49,6 +50,8 @@ namespace WinSonic.Player
             public bool Silent { get; set; }
             /// <summary>What is being played, once chosen.</summary>
             public SongStream? Stream { get; set; }
+            /// <summary>It plays from a file on this device.</summary>
+            public bool IsFile { get; init; }
             /// <summary>It was the current song before, so it isn't continued from <see cref="StartAt"/> any more.</summary>
             public bool Started { get; set; }
             /// <summary>The server converts it while sending.</summary>
@@ -102,6 +105,9 @@ namespace WinSonic.Player
         private int _announceWhenPlaying;
         // False once an Opus stream couldn't be played: converted songs are then asked for in MP3.
         private volatile bool _allowOpus = true;
+
+        // Songs on this device, which are played instead of a stream.
+        private SongStore? _files;
 
         public MediaPlayer MediaPlayer { get; } = new();
 
@@ -262,7 +268,8 @@ namespace WinSonic.Player
                 {
                     if (_current is { SeeksByReload: true } converted)
                     {
-                        if (value > TimeSpan.Zero && converted.Stream is { CanStartAt: false })
+                        if (value > TimeSpan.Zero && converted.Stream is { CanStartAt: false }
+                            && FindFile(converted.Song) == null)
                         {
                             PlaybackLog.Write("Can't seek: this server can't start a converted stream part-way.");
                         }
@@ -738,16 +745,25 @@ namespace WinSonic.Player
             PlaybackLog.Write($"ItemFailed {args.Error.ErrorCode} 0x{args.Error.ExtendedError?.HResult:X8} {args.Error.ExtendedError?.Message}");
             OnUiThread(() =>
             {
+                Entry? failed;
                 lock (_lock)
                 {
-                    var failed = _entries.FirstOrDefault(e => e.Item == args.Item);
+                    failed = _entries.FirstOrDefault(e => e.Item == args.Item);
                     if (_allowOpus && string.Equals(failed?.Stream?.Codec, "opus", StringComparison.OrdinalIgnoreCase)
                         && args.Error.ErrorCode is MediaPlaybackItemErrorCode.DecodeError
                             or MediaPlaybackItemErrorCode.SourceNotSupportedError)
                     {
                         PlaybackLog.Write("Opus didn't play: asking for MP3 from now on.");
                         _allowOpus = false;
+                        if (_files != null)
+                        {
+                            _files.AllowOpus = false;
+                        }
                     }
+                }
+                if (failed is { IsFile: true })
+                {
+                    _files?.Reject(failed.Song); // It is streamed instead.
                 }
                 if (_station == null && sender == _list && (args.Item == _current?.Item || args.Item == _list.StartingItem))
                 {
@@ -866,7 +882,7 @@ namespace WinSonic.Player
                     _current.Silent = false;
                     return; // The same song after a seek: already announced and counted.
                 }
-                PlaybackLog.Write($"CurrentItem #{(_current == null ? -1 : _entries.IndexOf(_current))} ({args.Reason}), song {song?.Id}, start time {args.NewItem?.StartTime:mm\\:ss\\.f}, length {song?.Duration}s, type {song?.ContentType}, {(_current?.Binder == null ? "original file" : "stream chosen on open")}");
+                PlaybackLog.Write($"CurrentItem #{(_current == null ? -1 : _entries.IndexOf(_current))} ({args.Reason}), song {song?.Id}, start time {args.NewItem?.StartTime:mm\\:ss\\.f}, length {song?.Duration}s, type {song?.ContentType}, {(_current is { IsFile: true } ? "file on this device" : _current?.Binder == null ? "original file" : "stream chosen on open")}");
                 // One that continues past the point where it counts was counted when it got there, maybe before a restart.
                 Interlocked.Exchange(ref _playSubmitted,
                     _current is { Started: false } && CountsAsPlayed(_current.Song.Duration, _current.StartAt) ? 1 : 0);
@@ -956,9 +972,20 @@ namespace WinSonic.Player
         /// </summary>
         private Entry CreateEntry(Song song, TimeSpan startAt = default, bool isReload = false, bool asIs = false)
         {
-            var entry = new Entry(song) { StartAt = startAt, IsReload = isReload, Silent = isReload };
-            int limit = song.Server.MaxBitRate;
-            if (asIs || limit <= 0 || (song.BitRate > 0 && song.BitRate <= limit))
+            var file = FindFile(song);
+            var entry = new Entry(song) { StartAt = startAt, IsReload = isReload, Silent = isReload, IsFile = file != null };
+            if (file != null)
+            {
+                var uri = GetFileUri(file.Path);
+                entry.Stream = new SongStream(uri, Transcoded: false, file.Codec, TimeSpan.Zero, CanStartAt: true);
+                entry.Item = CreatePlaybackItem(song, MediaSource.CreateFromUri(uri));
+                if (startAt > TimeSpan.Zero)
+                {
+                    _resumeAt = (entry.Item, startAt);
+                }
+                return entry;
+            }
+            if (asIs || SubsonicApiHelper.GetLimit(song, song.Server.MaxBitRate) == 0)
             {
                 // Media Foundation's own HTTP reader, given the address directly. Wrapping the stream in
                 // RandomAccessStreamReference.CreateFromUri (to pass the content type) broke after seeks: 20-30 seconds
@@ -983,15 +1010,40 @@ namespace WinSonic.Player
         /// <summary>
         /// A server's bitrate limit changed: queued songs are set up again with it. The playing one stays as it is.
         /// </summary>
-        public void ApplyQuality()
+        public void ApplyQuality() => SetUpAgain(_ => true);
+
+        /// <summary>Plays songs from their files where <paramref name="files"/> has them.</summary>
+        public void UseFiles(SongStore files)
+        {
+            _files = files;
+            // Queued songs that got a file use it, and ones that lost theirs are streamed.
+            files.FilesChanged += (_, songs) => SetUpAgain(e => songs.Contains(SongStore.Key(e.Song)));
+        }
+
+        /// <summary>Queued songs get new playback items. The playing one stays as it is.</summary>
+        private void SetUpAgain(Func<Entry, bool> which)
         {
             lock (_lock)
             {
-                foreach (var entry in _entries.Where(e => e != _current).ToList())
+                // Right after a new queue started, or a song ended, _current isn't up to date yet.
+                var playing = _list.CurrentItem ?? _list.StartingItem;
+                foreach (var entry in _entries.Where(e => e != _current && e.Item != playing && which(e)).ToList())
                 {
                     Replace(entry, CreateEntry(entry.Song));
                 }
             }
+        }
+
+        // When the server is away, or its stream just failed, a file of lower quality is better than nothing.
+        private SongFile? FindFile(Song song) => _files?.Find(song, anyQuality: !song.Server.Enabled || _automaticRecoveries > 0);
+
+        /// <summary>The address Windows' player takes for a file in the app's own folder.</summary>
+        private static Uri GetFileUri(string path)
+        {
+            string folder = Windows.Storage.ApplicationData.Current.LocalFolder.Path;
+            // Escaped: a song's title can have characters that mean something in an address, such as # and %.
+            var parts = System.IO.Path.GetRelativePath(folder, path).Split('\\').Select(Uri.EscapeDataString);
+            return new Uri($"ms-appdata:///local/{string.Join('/', parts)}");
         }
 
         // Raised on a background thread.

@@ -209,11 +209,12 @@ namespace WinSonic.Model.Api
         /// </summary>
         /// <param name="startAt">Where a converted stream should begin, because it can't be sought. Ignored for original files.</param>
         /// <param name="allowOpus">False when Opus turned out not to play on this device.</param>
-        public static async Task<SongStream> GetStream(Song song, TimeSpan startAt = default, bool allowOpus = true)
+        /// <param name="maxBitRate">The bitrate limit in kbps, or null for the server's streaming quality.</param>
+        public static async Task<SongStream> GetStream(Song song, TimeSpan startAt = default, bool allowOpus = true, int? maxBitRate = null)
         {
-            int limit = song.Server.MaxBitRate;
+            int limit = GetLimit(song, maxBitRate ?? song.Server.MaxBitRate);
             var original = SongStream.Original(song);
-            if (limit <= 0 || (song.BitRate > 0 && song.BitRate <= limit))
+            if (limit == 0)
             {
                 return original;
             }
@@ -250,6 +251,62 @@ namespace WinSonic.Model.Api
             }
             return new SongStream(song.Server.BuildUri("stream", [.. parameters]), true, "mp3",
                 TimeSpan.FromSeconds(canSeek ? seconds : 0), canSeek);
+        }
+
+        /// <summary>The bitrate a song has to be converted to for a limit in kbps, or 0 if its original file is fine.</summary>
+        public static int GetLimit(Song song, int maxBitRate) =>
+            maxBitRate <= 0 || (song.BitRate > 0 && song.BitRate <= maxBitRate) ? 0 : maxBitRate;
+
+        // Its own client: a whole song may take longer than an API request is allowed to. See FetchTimeout instead.
+        private static readonly HttpClient FileClient = new() { Timeout = Timeout.InfiniteTimeSpan };
+        // How long the server may go without sending anything.
+        private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(60);
+
+        /// <summary>Where to download a song's original file from. The server refuses users who aren't allowed to download.</summary>
+        public static Uri GetDownloadUri(Song song) => song.Server.BuildUri("download", ("id", song.Id));
+
+        /// <summary>
+        /// Saves a song's audio, from <see cref="GetStream"/> or <see cref="GetDownloadUri"/>, to <paramref name="target"/>.
+        /// Throws if the server sends an error instead, or the audio doesn't arrive completely.
+        /// </summary>
+        /// <param name="maxSize">Gives up on a file larger than this many bytes.</param>
+        /// <returns>The audio's MIME type, or null if the server didn't say.</returns>
+        public static async Task<string?> FetchFile(Uri uri, Stream target, long maxSize = long.MaxValue, CancellationToken cancel = default)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(FetchTimeout);
+            try
+            {
+                // f=json is for errors: they come with HTTP 200, in place of the audio.
+                using var response = await FileClient.GetAsync($"{uri.AbsoluteUri}&f=json", HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                response.EnsureSuccessStatusCode();
+                string? type = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant();
+                if (type != null && (type.StartsWith("text/") || type is "application/json" or "application/xml"))
+                {
+                    SubsonicJson.ReadResponse<SubsonicSuccessResponse>(await response.Content.ReadAsStringAsync(timeout.Token));
+                    throw new IllegalResponseException();
+                }
+                using var source = await response.Content.ReadAsStreamAsync(timeout.Token);
+                var buffer = new byte[81920];
+                long size = 0;
+                int read;
+                while ((read = await source.ReadAsync(buffer, timeout.Token)) > 0)
+                {
+                    timeout.CancelAfter(FetchTimeout);
+                    size += read;
+                    if (size > maxSize)
+                    {
+                        throw new IOException("The song is too large.");
+                    }
+                    await target.WriteAsync(buffer.AsMemory(0, read), timeout.Token);
+                }
+                // What a server sends when its converter fails.
+                return size > 0 ? type : throw new IllegalResponseException();
+            }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+            {
+                throw new TimeoutException("The server stopped sending the song.");
+            }
         }
 
         private static async Task<TranscodeDecision> GetTranscodeDecision(Song song, int limit, bool allowOpus)

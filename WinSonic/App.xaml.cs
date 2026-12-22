@@ -9,6 +9,7 @@ using WinSonic.Model;
 using WinSonic.Model.Api;
 using WinSonic.Persistence;
 using WinSonic.Player;
+using WinSonic.ViewModels;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -27,6 +28,9 @@ namespace WinSonic
         public PlayerService Player { get; } = new();
         /// <summary>Remembers the queue between sessions.</summary>
         internal QueueKeeper QueueKeeper { get; }
+        /// <summary>Downloaded songs and the cache of played ones.</summary>
+        public SongStore Songs { get; }
+        private readonly CacheKeeper cacheKeeper;
 
         public static new App Current => (App)Application.Current;
 
@@ -42,8 +46,64 @@ namespace WinSonic
             TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
             Player.MediaPlayer.Volume = RoamingSettings.PlayerSettings.Volume;
             Player.MediaPlayer.VolumeChanged += MediaPlayer_VolumeChanged;
-            QueueKeeper = new(Player, RoamingSettings.ServerSettings,
-                UiTestMode.IsActive ? UiTestMode.CreateFolder() : Windows.Storage.ApplicationData.Current.LocalFolder.Path);
+            string folder = UiTestMode.IsActive ? UiTestMode.CreateFolder() : Windows.Storage.ApplicationData.Current.LocalFolder.Path;
+            QueueKeeper = new(Player, RoamingSettings.ServerSettings, folder);
+            Songs = CreateSongStore(System.IO.Path.Combine(folder, "Songs"));
+            Player.UseFiles(Songs);
+            cacheKeeper = new(Player, Songs);
+        }
+
+        private SongStore CreateSongStore(string folder)
+        {
+            var servers = RoamingSettings.ServerSettings;
+            var songs = new SongStore(folder, () => servers.Servers) { CacheLimit = RoamingSettings.StorageSettings.CacheLimitBytes };
+            servers.ServerReplaced += (from, to) => songs.MoveServer(from.CredentialKey, to.CredentialKey);
+            servers.ServerChanged += (server, operation) =>
+            {
+                // An edited server is reported as removed, too, but it is still there.
+                if (operation == Model.Settings.ServerSettingGroup.ServerOperation.REMOVED
+                    && !servers.Servers.Exists(s => s.CredentialKey == server.CredentialKey))
+                {
+                    songs.RemoveServer(server.CredentialKey);
+                }
+            };
+            songs.DownloadsFailed += (_, _) => Window?.DispatcherQueue.TryEnqueue(() =>
+            {
+                var status = songs.Status;
+                if (status.Error != null)
+                {
+                    Window.ShowNotice($"{Count(status.Failed)} not downloaded. {DescribeError(status.Error)}", "Downloads");
+                }
+            });
+            return songs;
+        }
+
+        /// <summary>Downloads songs and says so.</summary>
+        /// <param name="collection">The album or playlist that the songs are.</param>
+        public void Download(System.Collections.Generic.IReadOnlyList<Song> songs, SongCollection? collection = null)
+        {
+            if (songs.Count > 0)
+            {
+                Songs.Download(songs, collection);
+                Window?.ShowNotice($"Downloading {Count(songs.Count)}. See the Downloads page for progress.", "Downloads", InfoBarSeverity.Informational);
+            }
+        }
+
+        /// <summary>Shows a folder of the app in Explorer.</summary>
+        public static async Task OpenFolder(string path)
+        {
+            System.IO.Directory.CreateDirectory(path); // There is none before the first song.
+            await Windows.System.Launcher.LaunchFolderAsync(await Windows.Storage.StorageFolder.GetFolderFromPathAsync(path));
+        }
+
+        private static string Count(int songs) => songs == 1 ? "1 song" : $"{songs:N0} songs";
+
+        /// <summary>Changes how much space played songs may take up, from now on and for later starts.</summary>
+        internal void SetCacheLimit(int megabytes)
+        {
+            RoamingSettings.StorageSettings.CacheLimitMb = megabytes;
+            RoamingSettings.SaveSetting(RoamingSettings.StorageSettings);
+            Songs.CacheLimit = RoamingSettings.StorageSettings.CacheLimitBytes;
         }
 
         /// <summary>Turns log files on or off, from now on and for later starts.</summary>

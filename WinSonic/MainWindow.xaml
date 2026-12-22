@@ -152,6 +152,11 @@
                         <FontIcon Glyph="&#xec05;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Tag="WinSonic.Pages.DownloadsPage" Content="Downloads">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xe896;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.AutoSuggestBox>
                 <AutoSuggestBox x:Name="SearchBox" QueryIcon="Find" AutomationProperties.Name="Search" PlaceholderText="Search everywhere (Ctrl+F)"
@@ -194,8 +199,11 @@
         </Grid>
 
         <!-- Problems that don't need a decision, such as the server being unreachable. -->
-        <InfoBar x:Name="NoticeInfoBar" Grid.Row="1" IsOpen="False" Severity="Warning" Title="Connection problem"
-                 VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="640" Margin="0 0 0 12" Canvas.ZIndex="10"/>
+        <!-- The border is what covers the page: some of the bar's own backgrounds are nearly transparent. -->
+        <Border Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="640" Margin="0 0 0 12" Canvas.ZIndex="10"
+                Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" CornerRadius="{ThemeResource ControlCornerRadius}">
+            <InfoBar x:Name="NoticeInfoBar" IsOpen="False" Severity="Warning" Title="Connection problem"/>
+        </Border>
 
         <!-- Loading Overlay -->
         <Grid x:Name="LoadingOverlay"

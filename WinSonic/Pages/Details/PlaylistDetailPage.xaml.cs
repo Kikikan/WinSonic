@@ -115,6 +115,14 @@ namespace WinSonic.Pages.Details
             App.Current.Player.PlayNext(Playlist.Songs);
         }
 
+        private void DownloadButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (Playlist != null) // Still loading.
+            {
+                App.Current.Download(Playlist.Songs, new SongCollection(Playlist.Playlist.Id, Playlist.Playlist.Name, IsPlaylist: true));
+            }
+        }
+
         private void SongGridTable_RowDoubleTapped(object sender, RowEvent e)
         {
             ViewModel.PlayCommand.Execute((Song)e.Item);

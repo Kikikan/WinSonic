@@ -70,14 +70,15 @@ namespace WinSonic
             noticeTimer.Tick += (_, _) => { noticeTimer.Stop(); NoticeInfoBar.IsOpen = false; };
             // Preview: the shortcuts work wherever the focus is, even in a list that would use the key itself.
             MainGrid.PreviewKeyDown += MainGrid_PreviewKeyDown;
-            AppWindow.Resize(new Windows.Graphics.SizeInt32(975, 900));
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 900));
         }
 
         private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(8) };
 
         /// <summary>Shows a problem without blocking the window, e.g. "Could not reach the server". It closes by itself.</summary>
-        public void ShowNotice(string message, string title = "Connection problem")
+        public void ShowNotice(string message, string title = "Connection problem", InfoBarSeverity severity = InfoBarSeverity.Warning)
         {
+            NoticeInfoBar.Severity = severity;
             NoticeInfoBar.Title = title;
             NoticeInfoBar.Message = message;
             NoticeInfoBar.IsOpen = true;
@@ -143,6 +144,7 @@ namespace WinSonic
         {
             await UnsuccessfulConnectionDialog.ShowDialog(MainGrid.XamlRoot, await ((App)Application.Current).RoamingSettings.ServerSettings.InitializeServers());
             IsLoading = false;
+            App.Current.Songs.ResumeDownloads();
             await App.Current.QueueKeeper.Start();
         }
 
@@ -275,6 +277,7 @@ namespace WinSonic
                 try
                 {
                     await App.Current.QueueKeeper.Stop();
+                    await App.Current.Songs.Flush();
                 }
                 finally
                 {

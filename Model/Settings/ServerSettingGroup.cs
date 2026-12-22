@@ -22,6 +22,8 @@ namespace WinSonic.Model.Settings
 
         public delegate void ServerHandler(Server server, ServerOperation operation);
         public event ServerHandler? ServerChanged;
+        /// <summary>A server's connection was edited: the first one became the second. Raised before <see cref="ServerChanged"/>.</summary>
+        public event Action<Server, Server>? ServerReplaced;
 
         public void Load(List<Dictionary<string, string>> settings)
         {
@@ -117,10 +119,13 @@ namespace WinSonic.Model.Settings
             {
                 return false;
             }
-            newServer.MaxBitRate = oldServer.MaxBitRate; // Editing the connection keeps the streaming quality.
+            // Editing the connection keeps the qualities.
+            newServer.MaxBitRate = oldServer.MaxBitRate;
+            newServer.DownloadMaxBitRate = oldServer.DownloadMaxBitRate;
             _servers.RemoveAt(index);
             _servers.Insert(index, newServer);
             DeleteSecret(oldServer);
+            ServerReplaced?.Invoke(oldServer, newServer);
             ServerChanged?.Invoke(oldServer, ServerOperation.REMOVED);
             ServerChanged?.Invoke(newServer, ServerOperation.ADDED);
             return true;

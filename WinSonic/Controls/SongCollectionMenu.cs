@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using WinSonic.Model.Api;
 using WinSonic.Pages.Dialog;
 using WinSonic.ViewModel;
+using WinSonic.ViewModels;
 using static WinSonic.Controls.MenuItems;
 
 namespace WinSonic.Controls
@@ -25,6 +26,7 @@ namespace WinSonic.Controls
                 ? Item("Remove from Favourites", FilledHeartGlyph, () => Favourite(obj, apiObj, picture))
                 : Item("Add to Favourites", HeartGlyph, () => Favourite(obj, apiObj, picture)));
             menu.Items.Add(Item("Add to Playlist…", AddToPlaylistGlyph, async () => await AddToPlaylist(await songs(), page)));
+            menu.Items.Add(Item("Download", DownloadGlyph, async () => Download(await songs(), obj, apiObj)));
             return menu;
         }
 
@@ -36,6 +38,7 @@ namespace WinSonic.Controls
             menu.Items.Add(Item("Shuffle Play", ShuffleGlyph, async () => ShufflePlay(await genre.GetSongs())));
             menu.Items.Add(Item("Play Next", PlayNextGlyph, async () => PlayNext(await genre.GetSongs())));
             menu.Items.Add(Item("Add to Queue", AddToQueueGlyph, async () => AddToQueue(await genre.GetSongs())));
+            menu.Items.Add(Item("Download", DownloadGlyph, async () => App.Current.Download(await genre.GetSongs())));
             return menu;
         }
 
@@ -47,6 +50,10 @@ namespace WinSonic.Controls
         public static void PlayNext(List<Song> songs) => App.Current.Player.PlayNext(songs);
 
         public static void AddToQueue(List<Song> songs) => App.Current.Player.Enqueue(songs);
+
+        /// <summary>Downloads an album's or artist's songs. The downloads page then lists the album as a whole.</summary>
+        public static void Download(List<Song> songs, IFavourite? obj, ApiObject? apiObj) => App.Current.Download(songs,
+            obj is Album album && apiObj != null ? new SongCollection(apiObj.Id, album.Title, IsPlaylist: false) : null);
 
         private static async void Favourite(IFavourite obj, ApiObject apiObj, InfoWithPicture picture)
         {

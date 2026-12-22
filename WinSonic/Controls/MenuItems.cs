@@ -20,6 +20,8 @@ namespace WinSonic.Controls
         public const string HeartGlyph = "\uEB51";
         public const string FilledHeartGlyph = "\uEB52";
         public const string AddToPlaylistGlyph = "\uEA37";
+        public const string DownloadGlyph = "\uE896";
+        public const string DeleteGlyph = "\uE74D";
         public const string RemoveGlyph = "\uE738";
     }
 }

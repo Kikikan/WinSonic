@@ -40,6 +40,8 @@ namespace WinSonic.Persistence
             var settings = new RoamingSettings(container, credentialStore: null);
             // Same credentials as the fake server's defaults (Tests/FakeSubsonic).
             settings.ServerSettings.AddServer(new Server("UI test server", ServerAddress!, "test", "test"));
+            // Off, so tests see every stream the player asks for; a test of the cache turns it on.
+            settings.StorageSettings.CacheLimitMb = 0;
             return settings;
         }
     }

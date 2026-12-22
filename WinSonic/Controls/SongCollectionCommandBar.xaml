@@ -41,5 +41,10 @@
                 <FontIcon Glyph="&#xEA37;" />
             </AppBarButton.Icon>
         </AppBarButton>
+        <AppBarButton x:Name="DownloadButton" Click="DownloadButton_Click" ToolTipService.ToolTip="Download">
+            <AppBarButton.Icon>
+                <FontIcon Glyph="&#xE896;" />
+            </AppBarButton.Icon>
+        </AppBarButton>
     </CommandBar>
 </UserControl>

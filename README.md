@@ -13,6 +13,8 @@ A modern music streaming client for Windows, compatible with the Subsonic API an
 * **Synced Lyrics**: Lyrics follow the song, word by word if the server supports it. Click a line to play from there.
 * **Related Music**: Find songs similar to the playing one, and the artist's top songs. What shows up depends on your server; many need Last.fm set up.
 * **Streaming Quality**: Choose a quality per server to use less data: the server converts larger songs while streaming (Opus or MP3).
+* **Offline Downloads**: Keep songs, albums and playlists on your device and play them without the server. Downloads have their own quality setting, and the server does the converting.
+* **Cache**: Songs you play stay on your device, up to a size you choose (1 GB by default), so playing them again uses no data.
 * **Internet Radio**: Play the stations your server lists, with the current track's title, and manage them.
 * **Gapless Playback**: Experience uninterrupted listening between tracks.
 * **Media Controls**: System media transport controls, global hotkeys, and taskbar integration.

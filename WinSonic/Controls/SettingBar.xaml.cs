@@ -19,21 +19,21 @@ namespace WinSonic.Controls
 
         public string Title
         {
-            get { return (string)GetValue(ButtonTitleProperty); }
-            set { SetValue(ButtonTitleProperty, value); }
+            get { return (string)GetValue(TitleProperty); }
+            set { SetValue(TitleProperty, value); }
         }
 
-        public static readonly DependencyProperty ButtonTitleProperty =
-            DependencyProperty.Register("ButtonText", typeof(string), typeof(SettingBar), new PropertyMetadata(""));
+        public static readonly DependencyProperty TitleProperty =
+            DependencyProperty.Register(nameof(Title), typeof(string), typeof(SettingBar), new PropertyMetadata(""));
 
         public string Description
         {
-            get { return (string)GetValue(ButtonDescriptionProperty); }
-            set { SetValue(ButtonDescriptionProperty, value); }
+            get { return (string)GetValue(DescriptionProperty); }
+            set { SetValue(DescriptionProperty, value); }
         }
 
-        public static readonly DependencyProperty ButtonDescriptionProperty =
-            DependencyProperty.Register("ButtonDescription", typeof(string), typeof(SettingBar), new PropertyMetadata(""));
+        public static readonly DependencyProperty DescriptionProperty =
+            DependencyProperty.Register(nameof(Description), typeof(string), typeof(SettingBar), new PropertyMetadata(""));
 
         public static readonly new DependencyProperty ContentProperty =
         DependencyProperty.Register(nameof(Content), typeof(object), typeof(SettingBar), new PropertyMetadata(null));

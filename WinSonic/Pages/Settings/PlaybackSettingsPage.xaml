@@ -5,17 +5,82 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
+    mc:Ignorable="d"
+    xmlns:controls="using:WinSonic.Controls"
+    Unloaded="Page_Unloaded">
 
     <Grid>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="8" Margin="12 16 12 0">
+            <StackPanel Spacing="8" Margin="12 16 12 16">
                 <TextBlock Text="Streaming quality" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold"/>
                 <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
                            Text="Original plays your files as they are. High, Medium and Low use less data: the server converts larger songs before sending them. A change applies from the next song that loads."/>
                 <StackPanel x:Name="ServerList" Spacing="8"/>
                 <TextBlock x:Name="NoServersText" Style="{StaticResource BodyTextBlockStyle}" Visibility="Collapsed"
                            Text="Add a server in the Servers tab to choose its quality."/>
+
+                <TextBlock x:Name="DownloadHeader" Text="Download quality" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold" Margin="0 16 0 0"/>
+                <TextBlock x:Name="DownloadText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
+                           Text="The quality of songs you download, which play without the server. A change applies to new downloads; download a song again to replace it."/>
+                <StackPanel x:Name="DownloadServerList" Spacing="8"/>
+
+                <TextBlock Text="Cache" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold" Margin="0 16 0 0"/>
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
+                           Text="Keeps songs you play on this device, so playing them again uses no data; the first time uses some more. When it is full, the songs you haven't played for the longest time make room. Downloads are kept separately."/>
+                <controls:SettingBar x:Name="CacheSizeBar" IconGlyph="&#xEDA2;" Title="Maximum size">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="16 0 0 0">
+                        <Button x:Name="OpenCacheFolderButton" Content="Open folder" Click="OpenCacheFolderButton_Click" AutomationProperties.Name="Open cache folder"/>
+                        <Button x:Name="ClearCacheButton" Content="Clear" Click="ClearCacheButton_Click" AutomationProperties.Name="Clear cache"/>
+                        <!-- The thumb is the limit and the bar behind it what is used, both on the scale of CacheScale. -->
+                        <Grid Width="300" VerticalAlignment="Center">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel x:Name="CacheBar" Orientation="Horizontal" Height="14" VerticalAlignment="Center">
+                                <Border x:Name="CacheUsedBar" Background="{ThemeResource AccentFillColorDefaultBrush}"/>
+                                <!-- Hollow rather than in a warning color, which could be the user's accent color. -->
+                                <Border x:Name="CacheOverBar" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"/>
+                            </StackPanel>
+                            <Slider x:Name="CacheSizeSlider" StepFrequency="1" SmallChange="1" LargeChange="1"
+                                    VerticalAlignment="Center" IsThumbToolTipEnabled="False" ValueChanged="CacheSizeSlider_ValueChanged">
+                                <Slider.Resources>
+                                    <!-- The accent color stands for what is used, so the track is plain up to the thumb and the thumb is neutral. -->
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                        <ResourceDictionary x:Key="Default">
+                                            <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent"/>
+                                            <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent"/>
+                                            <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackground" Color="{ThemeResource TextFillColorPrimary}"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="{ThemeResource TextFillColorPrimary}"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="{ThemeResource TextFillColorPrimary}"/>
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="Light">
+                                            <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent"/>
+                                            <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent"/>
+                                            <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackground" Color="{ThemeResource TextFillColorPrimary}"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="{ThemeResource TextFillColorPrimary}"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="{ThemeResource TextFillColorPrimary}"/>
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="HighContrast">
+                                            <SolidColorBrush x:Key="SliderTrackValueFill" Color="{ThemeResource SystemColorButtonTextColor}"/>
+                                            <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="{ThemeResource SystemColorButtonTextColor}"/>
+                                            <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="{ThemeResource SystemColorButtonTextColor}"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackground" Color="{ThemeResource SystemColorButtonTextColor}"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="{ThemeResource SystemColorButtonTextColor}"/>
+                                            <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="{ThemeResource SystemColorButtonTextColor}"/>
+                                        </ResourceDictionary>
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
+                                </Slider.Resources>
+                            </Slider>
+                            <Grid x:Name="CacheScaleLabels" Grid.Row="1"/>
+                        </Grid>
+                        <TextBlock x:Name="CacheSizeText" Width="56" VerticalAlignment="Center" TextAlignment="Right"/>
+                    </StackPanel>
+                </controls:SettingBar>
             </StackPanel>
         </ScrollViewer>
     </Grid>

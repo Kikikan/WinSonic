@@ -359,6 +359,45 @@ public sealed class WinSonicApp : IDisposable
         .Select(name => name.Split(", ")[1])
         .FirstOrDefault();
 
+    /// <summary>Picks something from a box on the playback settings page.</summary>
+    public void ChoosePlaybackSetting(string box, string choice)
+    {
+        MainWindow.SetForeground();
+        Click("SettingsItem");
+        Thread.Sleep(1000); // Clicks while the page is still sliding in are dropped.
+        OpenPage("Playback");
+        var element = Retry.WhileNull(() => MainWindow.FindFirstDescendant(cf => cf.ByName(box)),
+            TimeSpan.FromSeconds(5)).Result;
+        Assert.True(element != null, $"No '{box}' in the settings.");
+        Thread.Sleep(700); // Clicks on a page that is still sliding in are dropped.
+        element.Click();
+        var item = Retry.WhileNull(() => FindInAnyWindow(choice), TimeSpan.FromSeconds(5)).Result;
+        Assert.True(item != null, $"No '{choice}' to choose.");
+        item.Click();
+        Thread.Sleep(500);
+    }
+
+    public void SeekTo(double seconds)
+    {
+        var slider = MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("SeekSlider"))!;
+        var range = slider.Patterns.RangeValue.Pattern;
+        // The bar gets the song's length a moment after it starts.
+        Assert.True(Retry.WhileFalse(() => slider.IsEnabled && range.Maximum.Value >= seconds, TimeSpan.FromSeconds(10)).Success,
+            $"The seek bar isn't ready: enabled {slider.IsEnabled}, length {range.Maximum.Value}.");
+        range.SetValue(seconds);
+    }
+
+    public void AssertElapsedBetween(int from, int to)
+    {
+        int Elapsed()
+        {
+            var parts = NameOf("ElapsedText").Split(':');
+            return parts.Length == 2 ? int.Parse(parts[0]) * 60 + int.Parse(parts[1]) : -1;
+        }
+        Assert.True(Retry.WhileFalse(() => Elapsed() >= from && Elapsed() <= to, TimeSpan.FromSeconds(20)).Success,
+            $"The player shows {NameOf("ElapsedText")}, not {from}-{to} seconds.");
+    }
+
     /// <summary>
     /// What UI Automation sees in the main window, for failure messages. Call it only once something has failed, not in an
     /// argument of Assert.True: walking the window while a page changes throws for elements that are just going away.
