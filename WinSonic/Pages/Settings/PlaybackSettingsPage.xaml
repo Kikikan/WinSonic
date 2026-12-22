@@ -12,21 +12,18 @@
     <Grid>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="8" Margin="12 16 12 16">
-                <TextBlock Text="Streaming quality" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold"/>
-                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
-                           Text="Original plays your files as they are. High, Medium and Low use less data: the server converts larger songs before sending them. A change applies from the next song that loads."/>
+                <controls:SettingHeader Title="Streaming quality"
+                                        Info="Original plays your files as they are. With High, Medium and Low, the server converts larger songs before sending them. A change applies from the next song that loads."/>
                 <StackPanel x:Name="ServerList" Spacing="8"/>
                 <TextBlock x:Name="NoServersText" Style="{StaticResource BodyTextBlockStyle}" Visibility="Collapsed"
                            Text="Add a server in the Servers tab to choose its quality."/>
 
-                <TextBlock x:Name="DownloadHeader" Text="Download quality" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold" Margin="0 16 0 0"/>
-                <TextBlock x:Name="DownloadText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
-                           Text="The quality of songs you download, which play without the server. A change applies to new downloads; download a song again to replace it."/>
+                <controls:SettingHeader x:Name="DownloadHeader" Title="Download quality" Margin="0 16 0 0"
+                                        Info="Downloaded songs play without the server. A change applies to new downloads; download a song again to replace it."/>
                 <StackPanel x:Name="DownloadServerList" Spacing="8"/>
 
-                <TextBlock Text="Loudness" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold" Margin="0 16 0 0"/>
-                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
-                           Text="ReplayGain evens out how loud songs are. It works for songs whose files were scanned for it, if the server passes that on. Most music gets quieter, as only then quiet songs can be as loud."/>
+                <controls:SettingHeader Title="Loudness" Margin="0 16 0 0"
+                                        Info="ReplayGain evens out how loud songs are. It works for songs whose files were scanned for it, if the server passes that on. Most music gets quieter, as only then quiet songs can be as loud."/>
                 <controls:SettingBar x:Name="ReplayGainBar" IconGlyph="&#xE9E9;" Title="ReplayGain">
                     <ComboBox x:Name="ReplayGainBox" Width="160" Margin="16 0 0 0" DisplayMemberPath="DisplayName"
                               AutomationProperties.Name="ReplayGain mode" SelectionChanged="ReplayGainBox_SelectionChanged"/>
@@ -38,10 +35,9 @@
                     </InfoBar.ActionButton>
                 </InfoBar>
 
-                <TextBlock Text="Cache" Style="{StaticResource BodyTextBlockStyle}" FontWeight="SemiBold" Margin="0 16 0 0"/>
-                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords" Opacity="0.8"
-                           Text="Keeps songs you play on this device, so playing them again uses no data; the first time uses some more. When it is full, the songs you haven't played for the longest time make room. Downloads are kept separately."/>
-                <controls:SettingBar x:Name="CacheSizeBar" IconGlyph="&#xEDA2;" Title="Maximum size">
+                <controls:SettingHeader Title="Cache" Margin="0 16 0 0"
+                                        Info="Keeps songs you play on this device, so playing them again uses no data; the first time uses some more. When it is full, the songs you haven't played for the longest time make room. Downloads are kept separately."/>
+                <controls:SettingBar x:Name="CacheSizeBar" IconGlyph="&#xEDA2;" Title="Song cache">
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="16 0 0 0">
                         <Button x:Name="OpenCacheFolderButton" Content="Open folder" Click="OpenCacheFolderButton_Click" AutomationProperties.Name="Open cache folder"/>
                         <Button x:Name="ClearCacheButton" Content="Clear" Click="ClearCacheButton_Click" AutomationProperties.Name="Clear cache"/>

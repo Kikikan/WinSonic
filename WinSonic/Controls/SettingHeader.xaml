@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="WinSonic.Controls.SettingHeader"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Orientation="Horizontal" Spacing="4">
+        <TextBlock Text="{x:Bind Title, Mode=OneWay}"
+                   Style="{StaticResource BodyStrongTextBlockStyle}"
+                   VerticalAlignment="Center"
+                   AutomationProperties.HeadingLevel="Level2"/>
+        <Button Width="28" Height="28" Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="{x:Bind GetInfoName(Title), Mode=OneWay}"
+                AutomationProperties.HelpText="{x:Bind Info, Mode=OneWay}">
+            <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                    <TextBlock Text="{x:Bind Info, Mode=OneWay}"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               MaxWidth="320"/>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+    </StackPanel>
+</UserControl>

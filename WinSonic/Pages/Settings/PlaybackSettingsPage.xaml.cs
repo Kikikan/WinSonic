@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WinSonic.Controls;
+using WinSonic.Model;
 using WinSonic.Model.Api;
 using WinSonic.Model.Settings;
 using WinSonic.Model.Util;
@@ -29,14 +30,16 @@ namespace WinSonic.Pages.Settings
             InitializeComponent();
             var servers = App.Current.RoamingSettings.ServerSettings.Servers;
             NoServersText.Visibility = servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            DownloadHeader.Visibility = DownloadText.Visibility = servers.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            DownloadHeader.Visibility = servers.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            // Names can be the same, and then only the address tells the servers apart.
+            string Describe(Server server, string text) => servers.Count(s => s.Name == server.Name) > 1 ? server.Description : text;
             foreach (var server in servers)
             {
                 ServerList.Children.Add(new SettingBar
                 {
                     IconGlyph = "\uE8D6",
                     Title = server.Name,
-                    Description = server.Description,
+                    Description = Describe(server, "Lower quality uses less data"),
                     Content = QualityBox($"Quality of {server.Name}", server.MaxBitRate, bitRate =>
                     {
                         server.MaxBitRate = bitRate;
@@ -48,7 +51,7 @@ namespace WinSonic.Pages.Settings
                 {
                     IconGlyph = "\uE896",
                     Title = server.Name,
-                    Description = server.Description,
+                    Description = Describe(server, "Applies to new downloads"),
                     Content = QualityBox($"Download quality of {server.Name}", server.DownloadMaxBitRate, bitRate =>
                     {
                         server.DownloadMaxBitRate = bitRate;

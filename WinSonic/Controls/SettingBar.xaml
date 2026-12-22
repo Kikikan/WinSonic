@@ -9,7 +9,9 @@
     mc:Ignorable="d">
 
     <Border
-            Background="{ThemeResource ControlFillColorDefaultBrush}"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
             CornerRadius="4"
             Padding="12"
             VerticalAlignment="Center"
@@ -30,12 +32,11 @@
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="{x:Bind Title, Mode=OneWay}"
-                           FontSize="14"
-                           FontWeight="SemiBold"
+                           Style="{StaticResource BodyTextBlockStyle}"
                            TextWrapping="WrapWholeWords"/>
                 <TextBlock Text="{x:Bind Description, Mode=OneWay}"
-                           FontSize="12"
-                           Opacity="0.8"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextWrapping="WrapWholeWords"/>
             </StackPanel>
 
