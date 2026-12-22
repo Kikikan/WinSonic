@@ -31,7 +31,7 @@
             </AppBarButton.Icon>
         </AppBarButton>
         <AppBarSeparator />
-        <AppBarToggleButton x:Name="FavouriteButton" Click="FavouriteButton_Click" ToolTipService.ToolTip="{x:Bind IsFavourite, Mode=OneWay, Converter={StaticResource BoolToFavLabel}}" IsChecked="{x:Bind IsFavourite}">
+        <AppBarToggleButton x:Name="FavouriteButton" Click="FavouriteButton_Click" ToolTipService.ToolTip="{x:Bind IsFavourite, Mode=OneWay, Converter={StaticResource BoolToFavLabel}}" IsChecked="{x:Bind IsFavourite, Mode=OneWay}">
             <AppBarToggleButton.Icon>
                 <FontIcon x:Name="FavIcon" Glyph="{x:Bind IsFavourite, Mode=OneWay, Converter={StaticResource BoolToFavIcon}}" />
             </AppBarToggleButton.Icon>

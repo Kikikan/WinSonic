@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using WinSonic.Model.Api;
 using WinSonic.ViewModel;
@@ -12,12 +13,24 @@ using WinSonic.ViewModel;
 
 namespace WinSonic.Controls;
 
-public sealed partial class SongCollectionCommandBar : UserControl
+public sealed partial class SongCollectionCommandBar : UserControl, INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
     public IFavourite? FavObj { get; set; }
     public ApiObject? ApiObj { get; set; }
     public InfoWithPicture? ShownObj { get; set; }
-    public bool IsFavourite { get; set; }
+    private bool _isFavourite;
+    /// <summary>Whether the favourite button shows the album or artist as a favourite.</summary>
+    public bool IsFavourite
+    {
+        get => _isFavourite;
+        set
+        {
+            _isFavourite = value;
+            // Raised even if nothing changed: a click checks or unchecks the button by itself.
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFavourite)));
+        }
+    }
     public List<Song> Songs { get; set; } = [];
 
     public event EmptySongsHandler? EmptySongs;
@@ -48,15 +61,22 @@ public sealed partial class SongCollectionCommandBar : UserControl
     {
         if (ApiObj != null && FavObj != null)
         {
-            bool success = await SubsonicApiHelper.Star(ApiObj.Server, !FavObj.IsFavourite, FavObj.Type, ApiObj.Id);
-            if (success)
+            bool favourite = !FavObj.IsFavourite;
+            try
             {
-                if (ShownObj != null)
+                if (await SubsonicApiHelper.Star(ApiObj.Server, favourite, FavObj.Type, ApiObj.Id))
                 {
-                    ShownObj.IsFavourite = !ShownObj.IsFavourite;
+                    if (ShownObj != null)
+                    {
+                        ShownObj.IsFavourite = favourite;
+                    }
+                    FavObj.IsFavourite = favourite;
                 }
-                FavObj.IsFavourite = !FavObj.IsFavourite;
-                //                OnPropertyChanged(nameof(DetailedObject));
+            }
+            finally
+            {
+                // Also puts the button back if the server could not be reached.
+                IsFavourite = FavObj.IsFavourite;
             }
         }
     }
