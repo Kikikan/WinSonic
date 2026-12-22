@@ -15,7 +15,7 @@ namespace WinSonic.Pages
     /// </summary>
     public sealed partial class SettingsPage : Page
     {
-        private static readonly HashSet<Type> BACK_ALLOWED_PAGES = [typeof(ServerFormPage), typeof(ListServerPage), typeof(GridTableSettingsPage)];
+        private static readonly HashSet<Type> BACK_ALLOWED_PAGES = [typeof(ServerFormPage), typeof(GridTableSettingsPage)];
         public SettingsPage()
         {
             InitializeComponent();
@@ -47,19 +47,14 @@ namespace WinSonic.Pages
             }
         }
 
-        private void NavigationView_BackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args)
-        {
-            Type preNavPageType = ContentFrame.CurrentSourcePageType;
+        /// <summary>Whether a page below one of the tabs is open. The tabs are siblings, so there is no going back between them.</summary>
+        public bool CanGoBack => ContentFrame.CanGoBack && BACK_ALLOWED_PAGES.Contains(ContentFrame.CurrentSourcePageType);
 
-            if (preNavPageType is not null && BACK_ALLOWED_PAGES.Contains(preNavPageType))
-            {
-                ContentFrame.GoBack();
-            }
-        }
+        public void GoBack() => ContentFrame.GoBack();
 
         private void ContentFrame_Navigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
         {
-            SettingsNavigationView.IsBackEnabled = BACK_ALLOWED_PAGES.Contains(ContentFrame.CurrentSourcePageType);
+            App.Current.Window?.UpdateBackButton();
         }
     }
 }

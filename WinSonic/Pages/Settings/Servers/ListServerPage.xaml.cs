@@ -15,7 +15,7 @@ using WinSonic.Persistence;
 namespace WinSonic.Pages.Settings.Servers
 {
     /// <summary>
-    /// An empty page that can be used on its own or navigated to within a Frame.
+    /// The Servers tab of the settings: adds servers, and connects, disconnects, edits and deletes the saved ones.
     /// </summary>
     public sealed partial class ListServerPage : Page
     {
@@ -72,6 +72,11 @@ namespace WinSonic.Pages.Settings.Servers
             {
                 DispatcherQueue.TryEnqueue(() => app.Window.IsLoading = value);
             }
+        }
+
+        private void AddServerButton_Click(object sender, RoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(ServerFormPage), null, new SlideNavigationTransitionInfo() { Effect = SlideNavigationTransitionEffect.FromRight });
         }
 
         private void SettingGroupButton_Click(object sender, RoutedEventArgs e)

@@ -70,6 +70,8 @@ namespace WinSonic
             noticeTimer.Tick += (_, _) => { noticeTimer.Stop(); NoticeInfoBar.IsOpen = false; };
             // Preview: the shortcuts work wherever the focus is, even in a list that would use the key itself.
             MainGrid.PreviewKeyDown += MainGrid_PreviewKeyDown;
+            // Handled ones too: controls under the pointer handle the mouse's back button like any other press.
+            MainGrid.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(MainGrid_PointerPressed), true);
             AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 900));
         }
 
@@ -116,7 +118,7 @@ namespace WinSonic
                     player.Previous();
                     break;
                 case Windows.System.VirtualKey.F when ctrl:
-                    SearchBox.Focus(FocusState.Keyboard);
+                    FocusSearch();
                     break;
                 case Windows.System.VirtualKey.L when ctrl && player.CurrentSong is Song song:
                     e.Handled = true;
@@ -126,6 +128,17 @@ namespace WinSonic
                     return;
             }
             e.Handled = true;
+        }
+
+        private void FocusSearch()
+        {
+            if (!MainNav.IsPaneOpen)
+            {
+                // A closed pane only has a button in the box's place. The box can be focused once it is laid out.
+                MainNav.IsPaneOpen = true;
+                MainNav.UpdateLayout();
+            }
+            SearchBox.Focus(FocusState.Keyboard);
         }
 
         private void Player_NowPlayingChanged(object? sender, EventArgs e)
@@ -184,13 +197,45 @@ namespace WinSonic
             }
         }
 
-        private void MainNav_BackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args)
+        private void MainNav_BackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => TryGoBack();
+
+        private void BackAccelerator_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
         {
-            if (NavFrame.CanGoBack && BackAllowedPages.Contains(NavFrame.CurrentSourcePageType))
+            args.Handled = TryGoBack();
+        }
+
+        private void MainGrid_PointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+        {
+            if (e.GetCurrentPoint(MainGrid).Properties.IsXButton1Pressed)
             {
-                NavFrame.GoBack();
+                e.Handled = TryGoBack();
             }
         }
+
+        private bool CanGoBack => ContentFrame.Content is SettingsPage settings
+            ? settings.CanGoBack
+            : ContentFrame.CanGoBack && BackAllowedPages.Contains(ContentFrame.CurrentSourcePageType);
+
+        private bool TryGoBack()
+        {
+            if (IsLoading || !CanGoBack)
+            {
+                return false;
+            }
+            if (ContentFrame.Content is SettingsPage settings)
+            {
+                settings.GoBack();
+            }
+            else
+            {
+                ContentFrame.GoBack();
+            }
+            return true;
+        }
+
+        /// <summary>The settings have pages of their own to go back from, and call this when theirs changes.</summary>
+        internal void UpdateBackButton() => MainNav.IsBackEnabled = CanGoBack;
+
         public void ShowFromTray()
         {
             this.Show();         // Show window if hidden
@@ -302,7 +347,7 @@ namespace WinSonic
                     }
                 });
             }
-            MainNav.IsBackEnabled = BackAllowedPages.Contains(e.SourcePageType);
+            UpdateBackButton();
         }
 
         private void SongInfoButton_Click(object sender, RoutedEventArgs e)
@@ -379,6 +424,10 @@ namespace WinSonic
         {
             if (args.SelectedItem is Suggestion suggestion)
             {
+                if (MainNav.DisplayMode != NavigationViewDisplayMode.Expanded)
+                {
+                    MainNav.IsPaneOpen = false; // It is open over the page that is about to show.
+                }
                 if (suggestion.Object is Song song)
                 {
                     if (ContentFrame.CurrentSourcePageType != typeof(SongsPage))

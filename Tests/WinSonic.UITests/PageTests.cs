@@ -67,6 +67,43 @@ public sealed class PageTests(WinSonicApp app) : IClassFixture<WinSonicApp>
     }
 
     [Fact]
+    public void Search_opens_with_its_shortcut_in_a_narrow_window()
+    {
+        // The navigation pane, which has the search box, is closed there.
+        using (app.Narrow())
+        {
+            app.OpenPage("Albums");
+            app.Search("Test Song 0007");
+
+            // The typed keys arrive one after the other.
+            Retry.WhileFalse(() => app.SearchText() == "Test Song 0007", TimeSpan.FromSeconds(5));
+            Assert.Equal("Test Song 0007", app.SearchText());
+            AssertNoError();
+        }
+    }
+
+    [Fact]
+    public void Server_form_is_left_with_every_way_to_go_back()
+    {
+        app.Click("SettingsItem");
+        Thread.Sleep(1000); // Clicks while the page is still sliding in are dropped.
+        app.OpenPage("Servers");
+        Action[] ways = [() => app.Click("NavigationViewBackButton"), app.PressAltLeft, app.ClickMouseBack];
+        foreach (var goBack in ways)
+        {
+            app.Click("AddServerButton");
+            Assert.True(Retry.WhileFalse(() => app.Exists("TestConnectionButton"), TimeSpan.FromSeconds(5)).Success, "The form did not open.");
+            Assert.True(app.IsEnabled("NavigationViewBackButton"));
+
+            goBack();
+
+            Assert.True(Retry.WhileFalse(() => app.Exists("AddServerButton"), TimeSpan.FromSeconds(5)).Success, "The list did not come back.");
+            Assert.False(app.IsEnabled("NavigationViewBackButton"));
+        }
+        AssertNoError();
+    }
+
+    [Fact]
     public void Logging_is_off_until_it_is_turned_on_in_the_settings()
     {
         OpenDiagnostics();

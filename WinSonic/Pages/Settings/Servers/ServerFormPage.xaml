@@ -9,106 +9,114 @@
     mc:Ignorable="d">
 
     <ScrollViewer>
-        <StackPanel Margin="24 24 24 0" Spacing="20">
-            <StackPanel Spacing="16" Margin="0 0 0 12">
-                <TextBlock Text="Server Details" 
-                           Style="{StaticResource SubtitleTextBlockStyle}" 
-                           Margin="0 0 0 8"/>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1060"/>
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <!-- No room beside the form, so the features go below it. -->
+                <VisualState x:Name="Narrow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="ConnectionDetails.(Grid.Column)" Value="0"/>
+                        <Setter Target="ConnectionDetails.(Grid.Row)" Value="1"/>
+                        <Setter Target="ConnectionDetails.Width" Value="NaN"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
 
-                <TextBox x:Name="NameTextBox" 
-                         Header="Server Name" 
-                         PlaceholderText="My Subsonic Server" 
-                         IsEnabled="{x:Bind IsServerEditable, Mode=OneWay}" 
-                         ToolTipService.ToolTip="This is only for your reference"/>
+        <Grid Margin="12 16 12 16" ColumnSpacing="24" RowSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="500"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-                <TextBox x:Name="URLTextBox" 
-                         Header="URL" 
-                         PlaceholderText="http://localhost:8080" 
-                         IsEnabled="{x:Bind IsServerEditable, Mode=OneWay}"/>
-            </StackPanel>
+            <StackPanel Spacing="12">
+                <TextBox x:Name="NameTextBox"
+                         Header="Name"
+                         PlaceholderText="My Subsonic Server"
+                         IsEnabled="{x:Bind IsIdle, Mode=OneWay}"/>
 
-            <StackPanel Spacing="16" Margin="0 0 0 12">
-                <TextBlock Text="Authentication" 
-                           Style="{StaticResource SubtitleTextBlockStyle}" 
-                           Margin="0 0 0 8"/>
+                <TextBox x:Name="URLTextBox"
+                         Header="URL"
+                         PlaceholderText="http://localhost:8080"
+                         TextChanged="Connection_TextChanged"
+                         IsEnabled="{x:Bind IsIdle, Mode=OneWay}"/>
 
-                <RadioButtons x:Name="SignInMethodRadioButtons"
-                              Header="Sign in with"
-                              SelectedIndex="0"
-                              SelectionChanged="SignInMethod_SelectionChanged"
-                              IsEnabled="{x:Bind IsServerEditable, Mode=OneWay}">
-                    <x:String>Password</x:String>
-                    <x:String>API key</x:String>
-                </RadioButtons>
+                <SelectorBar x:Name="SignInMethodBar"
+                             Margin="-12 0 0 0"
+                             AutomationProperties.Name="Sign in with"
+                             IsEnabled="{x:Bind IsIdle, Mode=OneWay}">
+                    <SelectorBarItem x:Name="PasswordTab" Text="Password"/>
+                    <SelectorBarItem x:Name="ApiKeyTab" Text="API key"/>
+                </SelectorBar>
 
-                <TextBox x:Name="UsernameTextBox" 
-                         Header="Username" 
-                         PlaceholderText="Username" 
-                         IsEnabled="{x:Bind IsServerEditable, Mode=OneWay}"/>
+                <TextBox x:Name="UsernameTextBox"
+                         Header="Username"
+                         PlaceholderText="Username"
+                         TextChanged="Connection_TextChanged"
+                         IsEnabled="{x:Bind IsIdle, Mode=OneWay}"/>
 
-                <PasswordBox x:Name="PasswordTextBox" 
-                             Header="Password" 
-                             PlaceholderText="Password" 
-                             IsEnabled="{x:Bind IsServerEditable, Mode=OneWay}"/>
-            </StackPanel>
+                <PasswordBox x:Name="PasswordTextBox"
+                             Header="Password"
+                             PlaceholderText="Password"
+                             PasswordChanged="Password_Changed"
+                             IsEnabled="{x:Bind IsIdle, Mode=OneWay}"/>
 
-            <StackPanel Spacing="16">
-                <Button x:Name="TestConnectionButton" 
-                        Click="Connect_Click" 
-                        IsEnabled="{x:Bind IsServerEditable, Mode=OneWay}"
-                        HorizontalAlignment="Left"
-                        MinWidth="160"
-                        Padding="16 8">
-                    <Grid>
-                        <TextBlock x:Name="TestConnectionText" 
-                                   VerticalAlignment="Center" 
-                                   Text="Test Connection"/>
-                        <ProgressRing x:Name="ConnectionTestRing" 
-                                      IsActive="False"
-                                      Width="16" 
-                                      Height="16"/>
-                    </Grid>
-                </Button>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0 8 0 0">
+                    <Button x:Name="SaveButton"
+                            Content="Save"
+                            Style="{StaticResource AccentButtonStyle}"
+                            MinWidth="96"
+                            Click="SaveButton_Click"
+                            IsEnabled="{x:Bind IsIdle, Mode=OneWay}"/>
+                    <!-- Always enabled: leaving the page also gives up on a server that doesn't answer. -->
+                    <Button x:Name="CancelButton"
+                            Content="Cancel"
+                            MinWidth="96"
+                            Click="CancelButton_Click"/>
+                    <Button x:Name="TestConnectionButton"
+                            Content="Test connection"
+                            Click="TestConnectionButton_Click"
+                            IsEnabled="{x:Bind IsIdle, Mode=OneWay}"/>
+                    <ProgressRing x:Name="ConnectionRing"
+                                  IsActive="False"
+                                  Width="20"
+                                  Height="20"
+                                  Margin="8 0 0 0"
+                                  AutomationProperties.Name="Connecting"/>
+                </StackPanel>
 
                 <!-- In the page, not a flyout: a flyout closes when the window loses focus, and the message was missed. -->
-                <InfoBar x:Name="ConnectionInfoBar" IsOpen="False" IsClosable="False" Title="Connection test"/>
-
-                <Expander x:Name="ConnectionDetails"
-                          Header="Details"
-                          Visibility="Collapsed"
-                          HorizontalAlignment="Stretch"
-                          HorizontalContentAlignment="Stretch">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Optional features of this server"
-                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
-                        <StackPanel x:Name="FeatureList" Spacing="4"/>
-                    </StackPanel>
-                </Expander>
+                <InfoBar x:Name="ConnectionInfoBar" IsOpen="False" IsClosable="False" SizeChanged="ConnectionInfoBar_SizeChanged"/>
             </StackPanel>
 
-            <Grid Margin="0 24 0 24">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="12"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-
-                <Button x:Name="SaveButton" 
-                        Content="Save" 
-                        Click="SaveButton_Click" 
-                        IsEnabled="{x:Bind IsConnectionSuccessful, Mode=OneWay}" 
-                        Grid.Column="0"
-                        HorizontalAlignment="Stretch"
-                        Padding="0 10"/>
-
-                <Button x:Name="CancelButton" 
-                        Content="Cancel" 
-                        Click="CancelButton_Click" 
-                        IsEnabled="{x:Bind IsConnectionSuccessful, Mode=OneWay}" 
-                        Grid.Column="2"
-                        HorizontalAlignment="Stretch"
-                        Padding="0 10"/>
-            </Grid>
-        </StackPanel>
+            <Border x:Name="ConnectionDetails"
+                    Grid.Column="1"
+                    Width="280"
+                    VerticalAlignment="Top"
+                    Visibility="Collapsed"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="16">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Optional features of this server"
+                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                               AutomationProperties.HeadingLevel="Level2"/>
+                    <StackPanel x:Name="FeatureList" Spacing="4"/>
+                </StackPanel>
+            </Border>
+        </Grid>
     </ScrollViewer>
 </Page>

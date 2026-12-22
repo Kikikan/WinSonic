@@ -16,7 +16,7 @@
                 <control:SettingGroupButton.Content>
                     <StackPanel Orientation="Horizontal">
                         <ToggleSwitch OffContent="Disconnected" OnContent="Connected" IsOn="{x:Bind Enabled, Mode=TwoWay}" Toggled="ToggleSwitch_Toggled" Tag="{x:Bind}" />
-                        <Button x:Name="DeleteButton" Click="DeleteButton_Click" Tag="{x:Bind}" Background="Transparent" BorderBrush="Transparent">
+                        <Button x:Name="DeleteButton" Click="DeleteButton_Click" Tag="{x:Bind}" ToolTipService.ToolTip="Delete" AutomationProperties.Name="Delete" Background="Transparent" BorderBrush="Transparent">
                             <Button.Content>
                                 <FontIcon Glyph="&#xE74D;" />
                             </Button.Content>
@@ -28,14 +28,23 @@
         <StackLayout x:Name="VerticalStackLayout" Orientation="Vertical" Spacing="8"/>
     </Page.Resources>
 
-    <Grid Margin="12 16 12 0">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                      HorizontalScrollMode="Disabled"
-                      IsVerticalScrollChainingEnabled="False">
-            <ItemsRepeater
-                           ItemsSource="{x:Bind servers}"
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                  HorizontalScrollMode="Disabled"
+                  IsVerticalScrollChainingEnabled="False">
+        <StackPanel Margin="12 16 12 16" Spacing="16">
+            <control:SettingBar IconGlyph="&#xE710;" Title="Add a server" Description="Any server that supports the Subsonic API">
+                <Button x:Name="AddServerButton"
+                        Content="Add"
+                        Style="{StaticResource AccentButtonStyle}"
+                        MinWidth="96"
+                        Margin="16 0 0 0"
+                        Click="AddServerButton_Click"
+                        AutomationProperties.Name="Add a server"/>
+            </control:SettingBar>
+
+            <ItemsRepeater ItemsSource="{x:Bind servers}"
                            Layout="{StaticResource VerticalStackLayout}"
-                           ItemTemplate="{StaticResource ServerTemplate}" />
-        </ScrollViewer>
-    </Grid>
+                           ItemTemplate="{StaticResource ServerTemplate}"/>
+        </StackPanel>
+    </ScrollViewer>
 </Page>

@@ -15,7 +15,10 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid x:Name="MainGrid" Loaded="Grid_Loaded">
+    <Grid x:Name="MainGrid" Loaded="Grid_Loaded" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="BackAccelerator_Invoked"/>
+        </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
             <RowDefinition Height="30"/>
             <RowDefinition Height="*"/>
@@ -116,7 +119,9 @@
         </Border>
         <NavigationView x:Name="MainNav"
                         Grid.Row="1"
-                        PaneDisplayMode="Top"
+                        PaneDisplayMode="Auto"
+                        OpenPaneLength="220"
+                        IsTitleBarAutoPaddingEnabled="False"
                         ItemInvoked="NavView_ItemInvoked"
                         IsBackEnabled="False"
                         IsBackButtonVisible="Visible"
@@ -159,7 +164,7 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.AutoSuggestBox>
-                <AutoSuggestBox x:Name="SearchBox" QueryIcon="Find" AutomationProperties.Name="Search" PlaceholderText="Search everywhere (Ctrl+F)"
+                <AutoSuggestBox x:Name="SearchBox" QueryIcon="Find" AutomationProperties.Name="Search" PlaceholderText="Search (Ctrl+F)"
                                 TextChanged="AutoSuggestBox_TextChanged" SuggestionChosen="AutoSuggestBox_SuggestionChosen">
                     <AutoSuggestBox.ItemTemplate>
                         <DataTemplate>

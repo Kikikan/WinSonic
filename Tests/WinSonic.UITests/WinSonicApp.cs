@@ -103,7 +103,7 @@ public sealed class WinSonicApp : IDisposable
             $"WinSonic's window ({now}) doesn't fit on the screen above the taskbar ({free}), so clicks could miss it.");
     }
 
-    private const uint MonitorDefaultToNearest = 2, SwpNoSize = 0x1, SwpNoZOrder = 0x4, SwpNoActivate = 0x10;
+    private const uint MonitorDefaultToNearest = 2, SwpNoSize = 0x1, SwpNoMove = 0x2, SwpNoZOrder = 0x4, SwpNoActivate = 0x10;
 
     private record struct Rect(int Left, int Top, int Right, int Bottom);
 
@@ -334,6 +334,59 @@ public sealed class WinSonicApp : IDisposable
         WaitUntilSettled(element);
         element.Click();
     }
+
+    /// <summary>Makes the window so narrow that the navigation pane closes, until the result is disposed.</summary>
+    public IDisposable Narrow()
+    {
+        IntPtr handle = MainWindow.Properties.NativeWindowHandle.Value;
+        Assert.True(GetWindowRect(handle, out var before), "The window's size is unknown.");
+        int height = before.Bottom - before.Top;
+        SetWindowPos(handle, IntPtr.Zero, 0, 0, 800, height, SwpNoMove | SwpNoZOrder | SwpNoActivate);
+        Thread.Sleep(1000); // The pane closes with an animation.
+        return new Restore(() =>
+        {
+            SetWindowPos(handle, IntPtr.Zero, 0, 0, before.Right - before.Left, height, SwpNoMove | SwpNoZOrder | SwpNoActivate);
+            Thread.Sleep(1000);
+        });
+    }
+
+    private sealed class Restore(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
+    public void PressAltLeft()
+    {
+        BringToFront();
+        Keyboard.TypeSimultaneously(VirtualKeyShort.ALT, VirtualKeyShort.LEFT);
+    }
+
+    /// <summary>Clicks the mouse's back button over the middle of the window.</summary>
+    public void ClickMouseBack()
+    {
+        BringToFront();
+        Mouse.MoveTo(MainWindow.BoundingRectangle.Center());
+        Mouse.Click(MouseButton.XButton1);
+    }
+
+    public bool Exists(string automationId) => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId)) != null;
+
+    public bool IsEnabled(string automationId) =>
+        MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId))?.IsEnabled ?? false;
+
+    /// <summary>Presses Ctrl+F and types.</summary>
+    public void Search(string text)
+    {
+        BringToFront();
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_F);
+        Thread.Sleep(700);
+        Keyboard.Type(text);
+    }
+
+    /// <summary>What the search box contains.</summary>
+    public string SearchText() => MainWindow
+        .FindFirstDescendant(cf => cf.ByAutomationId("SearchBox"))?
+        .FindFirstDescendant(cf => cf.ByControlType(ControlType.Edit))?.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault ?? "";
 
     /// <summary>Whether a switch of the main window is on, by its automation id.</summary>
     public bool IsOn(string automationId)

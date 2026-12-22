@@ -11,13 +11,15 @@
     <Grid>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="8" Margin="12 16 12 0">
+                <control:SettingHeader Title="Logs"
+                                       Info="Server responses, errors and player events are written to app.log and playback.log. They describe your library, so look through them before sharing."/>
                 <control:SettingBar IconGlyph="&#xE9D9;" Title="Logging"
-                                    Description="Write server responses, errors and player events to log files on this device, for tracking down problems. Logs describe your library, so look through them before sharing.">
+                                    Description="Keeps a record on this device for tracking down problems">
                     <ToggleSwitch x:Name="LoggingToggle" MinWidth="0" Margin="16 0 0 0" Toggled="LoggingToggle_Toggled"
                                   AutomationProperties.Name="Logging"/>
                 </control:SettingBar>
 
-                <control:SettingBar IconGlyph="&#xE8B7;" Title="Log files" Description="app.log and playback.log">
+                <control:SettingBar IconGlyph="&#xE8B7;" Title="Log files" Description="Look through them before sharing">
                     <Button x:Name="OpenLogFolderButton" Content="Open folder" Margin="16 0 0 0" Click="OpenLogFolderButton_Click"/>
                 </control:SettingBar>
             </StackPanel>

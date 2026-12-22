@@ -13,47 +13,33 @@ using WinSonic.Model.Api;
 
 namespace WinSonic.Pages.Settings.Servers;
 
-/// <summary>
-/// An empty page that can be used on its own or navigated to within a Frame.
-/// </summary>
+/// <summary>Adds a server or, when navigated to with one, edits it. It is only saved if the app can sign in to it.</summary>
 public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
 {
-    private bool _isServerEditable = true;
+    private bool _isIdle = true;
 
-    public bool IsServerEditable
+    /// <summary>False while a server is asked, when the details it is asked with can't be changed.</summary>
+    public bool IsIdle
     {
-        get => _isServerEditable;
+        get => _isIdle;
         private set
         {
-            if (_isServerEditable != value)
+            if (_isIdle != value)
             {
-                _isServerEditable = value;
-                OnPropertyChanged(nameof(IsServerEditable));
-            }
-        }
-    }
-
-    private bool _connectionSuccessful = false;
-
-    public bool IsConnectionSuccessful
-    {
-        get => _connectionSuccessful;
-        private set
-        {
-            if (_connectionSuccessful != value)
-            {
-                _connectionSuccessful = value;
-                OnPropertyChanged(nameof(IsConnectionSuccessful));
+                _isIdle = value;
+                OnPropertyChanged(nameof(IsIdle));
             }
         }
     }
 
     private Server? oldServer;
-    private Server? server;
+    private bool hasLeft;
 
     public ServerFormPage()
     {
         InitializeComponent();
+        // Not in the XAML: there it would already be raised before the fields it changes exist.
+        SignInMethodBar.SelectionChanged += SignInMethodBar_SelectionChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -64,22 +50,28 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        // On the item, and not in the XAML: the bar selects the item marked like this once it loads, whatever its SelectedItem was.
+        (e.Parameter is Server { UsesApiKey: true } ? ApiKeyTab : PasswordTab).IsSelected = true;
         if (e.Parameter is Server server)
         {
             oldServer = server;
-            this.server = server;
             NameTextBox.Text = server.Name;
             URLTextBox.Text = server.Address;
             UsernameTextBox.Text = server.Username;
-            SignInMethodRadioButtons.SelectedIndex = server.UsesApiKey ? 1 : 0;
             // Left empty, the saved password or key is kept.
             PasswordTextBox.PlaceholderText = "Unchanged";
         }
     }
 
-    private bool UsesApiKey => SignInMethodRadioButtons.SelectedIndex == 1;
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        hasLeft = true;
+    }
 
-    private void SignInMethod_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private bool UsesApiKey => SignInMethodBar.SelectedItem == ApiKeyTab;
+
+    private void SignInMethodBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         // With a key, the server says whose it is.
         UsernameTextBox.Visibility = UsesApiKey ? Visibility.Collapsed : Visibility.Visible;
@@ -88,52 +80,70 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
         {
             PasswordTextBox.PlaceholderText = UsesApiKey ? "Created on the server's web page" : "Password";
         }
+        HideConnectionResult();
     }
 
-    private async void Connect_Click(object sender, RoutedEventArgs e)
+    // A result is only about the details it was tested with.
+    private void Connection_TextChanged(object sender, TextChangedEventArgs e) => HideConnectionResult();
+
+    private void Password_Changed(object sender, RoutedEventArgs e) => HideConnectionResult();
+
+    private async void TestConnectionButton_Click(object sender, RoutedEventArgs e)
     {
-        IsServerEditable = false;
-        ConnectionTestRing.IsActive = true;
-        TestConnectionButton.IsEnabled = false;
-        TestConnectionText.Visibility = Visibility.Collapsed;
-        IsConnectionSuccessful = false;
+        if (await Connect(TestConnectionButton, showFeatures: true) is Server server)
+        {
+            ShowResult(InfoBarSeverity.Success, "Connection successful", server.UsesApiKey ? $"Signed in as {server.Username}." : "");
+        }
+    }
+
+    private async void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (await Connect(SaveButton, showFeatures: false) is not Server server)
+        {
+            return;
+        }
+        var roamingSettings = App.Current.RoamingSettings;
+        bool saved = oldServer == null
+            ? roamingSettings.ServerSettings.AddServer(server)
+            : roamingSettings.ServerSettings.ReplaceServer(oldServer, server);
+        if (!saved)
+        {
+            ShowResult(InfoBarSeverity.Error, "Not saved", oldServer == null
+                ? "This account on this server is already saved."
+                : "This server was deleted in the meantime.");
+            return;
+        }
+        roamingSettings.SaveSetting(roamingSettings.ServerSettings);
+        Frame.GoBack();
+    }
+
+    private void CancelButton_Click(object sender, RoutedEventArgs e) => Frame.GoBack();
+
+    /// <summary>Signs in with the entered details. Shows what went wrong and returns null if that fails.</summary>
+    /// <returns>The server, or null also if the page was left before it answered.</returns>
+    private async Task<Server?> Connect(Button pressed, bool showFeatures)
+    {
+        IsIdle = false;
+        ConnectionRing.IsActive = true;
         HideConnectionResult();
         string messageText;
         string? helpUrl = null;
         try
         {
-            bool keepSecret = oldServer != null && oldServer.UsesApiKey == UsesApiKey && string.IsNullOrEmpty(PasswordTextBox.Password);
-            if (keepSecret)
-            {
-                server = new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, oldServer!);
-            }
-            else if (UsesApiKey)
-            {
-                if (string.IsNullOrWhiteSpace(PasswordTextBox.Password))
-                {
-                    throw new ArgumentException("Enter the API key.");
-                }
-                server = Server.WithApiKey(NameTextBox.Text, URLTextBox.Text, PasswordTextBox.Password);
-            }
-            else
-            {
-                server = new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, PasswordTextBox.Password);
-            }
+            var server = CreateServer();
             await SubsonicApiHelper.SignIn(server);
-            messageText = server.UsesApiKey ? $"The connection was successful. Signed in as {server.Username}." : "The connection was successful.";
-            var extensions = await server.GetExtensions();
-            if (extensions.IsKnown)
+            if (showFeatures && await server.GetExtensions() is { IsKnown: true } extensions)
             {
                 ShowFeatures(extensions);
             }
-            IsConnectionSuccessful = true;
+            return hasLeft ? null : server;
         }
         catch (SubsonicApiException ex)
         {
             messageText = $"Subsonic error: {ex.Message}";
             if (ex.Code is 41 or 42 && !UsesApiKey)
             {
-                messageText += "\nThis server wants an API key: choose \u201cAPI key\u201d under \u201cSign in with\u201d.";
+                messageText += "\nThis server wants an API key: choose the \u201cAPI key\u201d tab.";
             }
             helpUrl = ex.HelpUrl;
         }
@@ -143,7 +153,7 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
         }
         catch (TaskCanceledException)
         {
-            messageText = $"No response was received.";
+            messageText = "No response was received.";
         }
         catch (Exception ex)
         {
@@ -151,22 +161,59 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
         }
         finally
         {
-            ConnectionTestRing.IsActive = false;
-            TestConnectionText.Visibility = Visibility.Visible;
-
-            if (!IsConnectionSuccessful)
+            ConnectionRing.IsActive = false;
+            IsIdle = true;
+            if (!hasLeft)
             {
-                IsServerEditable = true;
+                // Disabling the button moved the focus to Cancel, where pressing Enter again would lose the input.
+                pressed.Focus(FocusState.Programmatic);
             }
         }
+        ShowResult(InfoBarSeverity.Error, "Couldn't connect", messageText, helpUrl);
+        return null;
+    }
 
-        ConnectionInfoBar.Severity = IsConnectionSuccessful ? InfoBarSeverity.Success : InfoBarSeverity.Error;
-        ConnectionInfoBar.Message = messageText;
-        ConnectionInfoBar.ActionButton =
-            Uri.TryCreate(helpUrl, UriKind.Absolute, out var help) && (help.Scheme == Uri.UriSchemeHttps || help.Scheme == Uri.UriSchemeHttp)
-                ? new HyperlinkButton { Content = "Open the server's help page", NavigateUri = help }
-                : null;
+    private Server CreateServer()
+    {
+        if (!Uri.TryCreate(URLTextBox.Text.Trim(), UriKind.Absolute, out var address) || !IsWebAddress(address))
+        {
+            throw new ArgumentException("Enter the server's full URL, starting with http:// or https://.");
+        }
+        if (oldServer != null && oldServer.UsesApiKey == UsesApiKey && string.IsNullOrEmpty(PasswordTextBox.Password))
+        {
+            return new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, oldServer);
+        }
+        if (!UsesApiKey)
+        {
+            return new Server(NameTextBox.Text, URLTextBox.Text, UsernameTextBox.Text, PasswordTextBox.Password);
+        }
+        if (string.IsNullOrWhiteSpace(PasswordTextBox.Password))
+        {
+            throw new ArgumentException("Enter the API key.");
+        }
+        return Server.WithApiKey(NameTextBox.Text, URLTextBox.Text, PasswordTextBox.Password);
+    }
+
+    private static bool IsWebAddress(Uri uri) => uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp;
+
+    private void ShowResult(InfoBarSeverity severity, string title, string message, string? helpUrl = null)
+    {
+        ConnectionInfoBar.Severity = severity;
+        ConnectionInfoBar.Title = title;
+        ConnectionInfoBar.Message = message;
+        ConnectionInfoBar.ActionButton = Uri.TryCreate(helpUrl, UriKind.Absolute, out var help) && IsWebAddress(help)
+            ? new HyperlinkButton { Content = "Open the server's help page", NavigateUri = help }
+            : null;
         ConnectionInfoBar.IsOpen = true;
+    }
+
+    // It is the last thing on the page, so in a small window it would open out of sight.
+    private void ConnectionInfoBar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (ConnectionInfoBar.IsOpen)
+        {
+            ConnectionInfoBar.StartBringIntoView();
+        }
     }
 
     private void ShowFeatures(ServerExtensions extensions)
@@ -185,7 +232,6 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
             row.Children.Add(label);
             FeatureList.Children.Add(row);
         }
-        ConnectionDetails.IsExpanded = false;
         ConnectionDetails.Visibility = Visibility.Visible;
     }
 
@@ -193,74 +239,5 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
     {
         ConnectionInfoBar.IsOpen = false;
         ConnectionDetails.Visibility = Visibility.Collapsed;
-    }
-
-    private void SaveButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (server is not null)
-        {
-            var roamingSettings = ((App)Application.Current).RoamingSettings;
-            bool success;
-
-            if (oldServer == null)
-            {
-                success = roamingSettings.ServerSettings.AddServer(server);
-            }
-            else
-            {
-                success = roamingSettings.ServerSettings.ReplaceServer(oldServer, server);
-            }
-            string message;
-            if (success)
-            {
-                roamingSettings.SaveSetting(roamingSettings.ServerSettings);
-                if (oldServer == null)
-                {
-                    message = "Server was successfully saved.";
-                }
-                else
-                {
-                    Frame.GoBack();
-                    return;
-                }
-            }
-            else
-            {
-                message = "Server is already saved.";
-            }
-            NameTextBox.Text = "";
-            URLTextBox.Text = "";
-            UsernameTextBox.Text = "";
-            PasswordTextBox.Password = "";
-            SignInMethodRadioButtons.SelectedIndex = 0;
-            HideConnectionResult();
-            IsServerEditable = true;
-            IsConnectionSuccessful = false;
-
-            TextBlock flyoutText = new()
-            {
-                Text = message,
-                Padding = new Thickness(10)
-            };
-
-
-            Flyout flyout = new()
-            {
-                Content = flyoutText
-            };
-
-            flyout.ShowAt((FrameworkElement)sender);
-        }
-    }
-
-    private void CancelButton_Click(object sender, RoutedEventArgs e)
-    {
-        IsServerEditable = true;
-        IsConnectionSuccessful = false;
-        HideConnectionResult();
-        if (oldServer != null)
-        {
-            Frame.GoBack();
-        }
     }
 }
