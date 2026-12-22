@@ -9,6 +9,7 @@ using WinSonic.Controls;
 using WinSonic.Model.Api;
 using WinSonic.Persistence;
 using WinSonic.ViewModel;
+using WinSonic.ViewModels;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -25,6 +26,8 @@ namespace WinSonic.Pages
         private SubsonicApiHelper.AlbumListType OrderBy;
         private bool initialized = false;
         private readonly List<Album> albums = [];
+        // Where each server's list has got to; null until the first page after a refresh.
+        private AlbumPager? pager;
 
         public AlbumsPage()
         {
@@ -44,24 +47,21 @@ namespace WinSonic.Pages
             List<Album> albums = [];
             if (!SearchResultsFilterCheckBox.IsChecked)
             {
-                foreach (var server in roamingSettings.ServerSettings.ActiveServers)
+                var current = pager ??= new AlbumPager(roamingSettings.ServerSettings.ActiveServers, OrderBy, 12);
+                var page = await current.NextPage();
+                if (current != pager)
                 {
-                    albums.AddRange(await SubsonicApiHelper.GetAlbumList(server, OrderBy, 12, this.albums.Count));
+                    return true; // Refreshed meanwhile: these albums belong to the old list.
                 }
+                albums.AddRange(page);
             }
             else
             {
                 var suggestions = mainWindow?.Suggestions;
                 if (suggestions != null)
                 {
-                    albums.AddRange(suggestions.Where(s => s.Object is Album).Select(s => (Album)s.Object));
-                }
-            }
-            foreach (var album in albums.ToList())
-            {
-                if (this.albums.Contains(album))
-                {
-                    albums.Remove(album);
+                    // All at once, so only those not shown yet.
+                    albums.AddRange(suggestions.Where(s => s.Object is Album).Select(s => (Album)s.Object).Except(this.albums));
                 }
             }
             this.albums.AddRange(albums);
@@ -97,6 +97,7 @@ namespace WinSonic.Pages
         private async Task Refresh()
         {
             albums.Clear();
+            pager = null;
             AlbumControl.Items.Clear();
             // Wait until UI updates
             await Task.Delay(100);

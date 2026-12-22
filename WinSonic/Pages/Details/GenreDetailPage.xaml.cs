@@ -17,7 +17,7 @@ namespace WinSonic.Pages.Details;
 public sealed partial class GenreDetailPage : Page
 {
     private MusicGenre? genre;
-    private GenreAlbums? albums;
+    private AlbumPager? albums;
     // Loaded when first needed, by the songs tab or a command, and then shared by both.
     private Task<List<Song>>? songs;
     private bool songsShown;
@@ -54,7 +54,7 @@ public sealed partial class GenreDetailPage : Page
         {
             return;
         }
-        var pager = albums = new GenreAlbums(genre);
+        var pager = albums = new AlbumPager(genre);
         AlbumMessagePanel.Visibility = Visibility.Collapsed;
         AlbumControl.UpdateAction = null;
         AlbumControl.Items.Clear();
@@ -62,7 +62,7 @@ public sealed partial class GenreDetailPage : Page
     }
 
     /// <summary>Adds the next albums; returns whether there may be more.</summary>
-    private async Task<bool> AddAlbums(GenreAlbums pager)
+    private async Task<bool> AddAlbums(AlbumPager pager)
     {
         try
         {

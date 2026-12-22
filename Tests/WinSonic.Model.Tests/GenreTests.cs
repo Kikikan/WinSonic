@@ -35,13 +35,35 @@ public class GenreTests
         Assert.Equal(["First", "Second", "Third"], (await genre.GetSongs()).Select(s => s.Title));
 
         // Paging one album at a time must not skip any on either server.
-        var albums = new GenreAlbums(genre, pageSize: 1);
+        var albums = new AlbumPager(genre, pageSize: 1);
         List<string> titles = [];
         while (albums.HasMore)
         {
             titles.AddRange((await albums.NextPage()).Select(a => a.Title));
         }
         Assert.Equal(["One", "Three", "Two"], titles.Order());
+    }
+
+    [Fact]
+    public async Task Scrolling_through_the_albums_of_two_servers_shows_every_one()
+    {
+        // The albums page once used the number of albums shown as the position on every server, which skipped some.
+        using var first = new FakeSubsonicServer();
+        using var second = new FakeSubsonicServer();
+        for (int i = 1; i <= 5; i++)
+        {
+            first.Songs.Add(new FakeSong($"{i}", $"Song {i}", Album: $"First {i}"));
+            second.Songs.Add(new FakeSong($"{i}", $"Song {i}", Album: $"Second {i}"));
+        }
+
+        var pager = new AlbumPager([Connect(first), Connect(second)], SubsonicApiHelper.AlbumListType.newest, pageSize: 2);
+        List<string> titles = [];
+        while (pager.HasMore)
+        {
+            titles.AddRange((await pager.NextPage()).Select(a => a.Title));
+        }
+
+        Assert.Equal(first.Songs.Concat(second.Songs).Select(s => s.Album).Order(), titles.Order());
     }
 
     [Fact]
