@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using System;
@@ -96,7 +97,7 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
         TestConnectionButton.IsEnabled = false;
         TestConnectionText.Visibility = Visibility.Collapsed;
         IsConnectionSuccessful = false;
-        ConnectionInfoBar.IsOpen = false;
+        HideConnectionResult();
         string messageText;
         string? helpUrl = null;
         try
@@ -121,9 +122,9 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
             await SubsonicApiHelper.SignIn(server);
             messageText = server.UsesApiKey ? $"The connection was successful. Signed in as {server.Username}." : "The connection was successful.";
             var extensions = await server.GetExtensions();
-            if (extensions.Names.Count > 0)
+            if (extensions.IsKnown)
             {
-                messageText += $"\nOpenSubsonic extensions: {string.Join(", ", extensions.Names)}";
+                ShowFeatures(extensions);
             }
             IsConnectionSuccessful = true;
         }
@@ -168,6 +169,32 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
         ConnectionInfoBar.IsOpen = true;
     }
 
+    private void ShowFeatures(ServerExtensions extensions)
+    {
+        FeatureList.Children.Clear();
+        foreach (var (name, supported) in extensions.Features)
+        {
+            var row = new Grid { ColumnDefinitions = { new() { Width = new GridLength(24) }, new() } };
+            var mark = new TextBlock { Text = supported ? "\u2713" : "\u2013" };
+            var label = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(label, 1);
+            // Screen readers get words instead of the mark.
+            AutomationProperties.SetAccessibilityView(mark, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            AutomationProperties.SetName(label, $"{name}: {(supported ? "supported" : "not supported")}");
+            row.Children.Add(mark);
+            row.Children.Add(label);
+            FeatureList.Children.Add(row);
+        }
+        ConnectionDetails.IsExpanded = false;
+        ConnectionDetails.Visibility = Visibility.Visible;
+    }
+
+    private void HideConnectionResult()
+    {
+        ConnectionInfoBar.IsOpen = false;
+        ConnectionDetails.Visibility = Visibility.Collapsed;
+    }
+
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         if (server is not null)
@@ -206,7 +233,7 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
             UsernameTextBox.Text = "";
             PasswordTextBox.Password = "";
             SignInMethodRadioButtons.SelectedIndex = 0;
-            ConnectionInfoBar.IsOpen = false;
+            HideConnectionResult();
             IsServerEditable = true;
             IsConnectionSuccessful = false;
 
@@ -230,7 +257,7 @@ public sealed partial class ServerFormPage : Page, INotifyPropertyChanged
     {
         IsServerEditable = true;
         IsConnectionSuccessful = false;
-        ConnectionInfoBar.IsOpen = false;
+        HideConnectionResult();
         if (oldServer != null)
         {
             Frame.GoBack();

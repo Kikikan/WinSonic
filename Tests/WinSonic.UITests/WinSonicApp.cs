@@ -17,7 +17,7 @@ public sealed class WinSonicApp : IDisposable
 {
     // Package family name of the dev package (Package.appxmanifest: Name="Kikikan.WinSonic", Publisher="CN=Kikikan").
     private static readonly string AppUserModelId =
-        Environment.GetEnvironmentVariable("WINSONIC_AUMID") ?? "Kikikan.WinSonic_53mkxsvvqmv4w!App";
+        Environment.GetEnvironmentVariable("WINSONIC_AUMID") ?? "Kikikan.WinSonic_we7jmx2j2xntw!App";
 
     public FakeSubsonicServer Server { get; } = FakeSubsonicServer.WithSongs(30);
     public UIA3Automation Automation { get; } = new();

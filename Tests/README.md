@@ -26,7 +26,7 @@ the app and the UI test project. The UI tests themselves only run locally.
 The tests start WinSonic with `--ui-test-server=<address>`. In that mode the app uses a fresh, separate settings
 container and only the fake server, so your own servers, saved credentials and settings are never read or changed.
 
-If your package family name differs (another publisher), set `WINSONIC_AUMID`, e.g. `Kikikan.WinSonic_53mkxsvvqmv4w!App`.
+If your package family name differs (another publisher), set `WINSONIC_AUMID`, e.g. `Kikikan.WinSonic_we7jmx2j2xntw!App`.
 
 ## What gets a test
 

@@ -10,8 +10,8 @@
 
   <Identity
     Name="Kikikan.WinSonic"
-    Publisher="CN=Kikikan"
-    Version="0.1.0.0" />
+    Publisher="CN=CADD0238-F023-4A02-A664-18F94F7463F5"
+    Version="1.0.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="a65d5b50-cd81-449c-a18b-54f8a53f5bd2" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 

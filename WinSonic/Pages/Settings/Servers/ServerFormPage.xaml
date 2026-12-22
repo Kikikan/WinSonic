@@ -72,6 +72,18 @@
 
                 <!-- In the page, not a flyout: a flyout closes when the window loses focus, and the message was missed. -->
                 <InfoBar x:Name="ConnectionInfoBar" IsOpen="False" IsClosable="False" Title="Connection test"/>
+
+                <Expander x:Name="ConnectionDetails"
+                          Header="Details"
+                          Visibility="Collapsed"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Optional features of this server"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                        <StackPanel x:Name="FeatureList" Spacing="4"/>
+                    </StackPanel>
+                </Expander>
             </StackPanel>
 
             <Grid Margin="0 24 0 24">
