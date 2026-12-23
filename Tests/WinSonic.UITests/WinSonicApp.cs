@@ -174,6 +174,11 @@ public sealed class WinSonicApp : IDisposable
         }
         WaitUntilSettled(item);
         item.Click();
+        if (name != "Home")
+        {
+            // The home page shows albums as well, which could be taken for those of the page that is about to open.
+            Retry.WhileTrue(() => Exists("SongMixButton"), TimeSpan.FromSeconds(5));
+        }
     }
 
     /// <summary>Clicks something in the main window by its accessible name, e.g. a table's column header.</summary>
@@ -368,6 +373,9 @@ public sealed class WinSonicApp : IDisposable
         Mouse.MoveTo(MainWindow.BoundingRectangle.Center());
         Mouse.Click(MouseButton.XButton1);
     }
+
+    /// <summary>How many controls of the main window have an automation id; hidden ones don't count.</summary>
+    public int Count(string automationId) => MainWindow.FindAllDescendants(cf => cf.ByAutomationId(automationId)).Length;
 
     public bool Exists(string automationId) => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(automationId)) != null;
 

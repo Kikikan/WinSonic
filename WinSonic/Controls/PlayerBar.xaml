@@ -21,12 +21,16 @@
     </UserControl.Resources>
 
     <Grid ColumnSpacing="16" Padding="0 6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+        <StackPanel x:Name="MainPanel" Grid.Column="0" Spacing="2" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
                 <Button x:Name="ShuffleButton" AutomationProperties.AutomationId="PlayerShuffleButton"
                         AutomationProperties.Name="Shuffle upcoming songs" ToolTipService.ToolTip="Shuffle the songs after this one"
@@ -76,20 +80,25 @@
             </Grid>
         </StackPanel>
 
-        <StackPanel x:Name="SidePanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
+        <Grid x:Name="SidePanel" Grid.Column="1" VerticalAlignment="Center" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
             <Button x:Name="FavouriteButton" AutomationProperties.AutomationId="FavouriteButton"
                     AutomationProperties.Name="Add to Favourites" ToolTipService.ToolTip="Add to Favourites (Ctrl+L)"
                     Style="{StaticResource TransportButtonStyle}" Click="FavouriteButton_Click">
                 <FontIcon x:Name="FavouriteIcon" Glyph="&#xEB51;" FontSize="16"/>
             </Button>
-            <Button x:Name="MuteButton" AutomationProperties.AutomationId="MuteButton"
+            <Button x:Name="MuteButton" Grid.Column="1" AutomationProperties.AutomationId="MuteButton"
                     AutomationProperties.Name="Mute" ToolTipService.ToolTip="Mute"
                     Style="{StaticResource TransportButtonStyle}" Click="MuteButton_Click">
                 <FontIcon x:Name="VolumeIcon" Glyph="&#xE995;" FontSize="16"/>
             </Button>
-            <Slider x:Name="VolumeSlider" AutomationProperties.AutomationId="VolumeSlider" AutomationProperties.Name="Volume"
+            <Slider x:Name="VolumeSlider" Grid.Column="2" AutomationProperties.AutomationId="VolumeSlider" AutomationProperties.Name="Volume"
                     Width="110" Minimum="0" Maximum="100" StepFrequency="1" VerticalAlignment="Center"
                     ValueChanged="VolumeSlider_ValueChanged"/>
-        </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

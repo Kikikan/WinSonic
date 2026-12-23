@@ -3,11 +3,13 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Windows.Foundation.Metadata;
+using WinSonic.Controls;
 using WinSonic.ViewModel;
 
 // To learn more about WinUI, the WinUI project structure,
@@ -27,6 +29,9 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
     public delegate Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase? RightTappedPictureHandler(int index, InfoWithPicture picture);
     public event RightTappedPictureHandler? RightTappedPicture;
 
+    /// <summary>Opens a clicked item, for a page that animates that itself.</summary>
+    public Action<InfoWithPicture>? OpenItem { get; set; }
+
 
     private bool canBeUpdated = true;
     private bool isLoading = false;
@@ -34,7 +39,11 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
     public ObservableCollection<InfoWithPicture> Items { get; } = [];
 
     private Func<Task<bool>>? _updateAction;
-    public Func<Task<bool>>? UpdateAction { get => _updateAction; set { _updateAction = value; canBeUpdated = true; CheckAndLoadMoreIfNeeded(); } }
+    public Func<Task<bool>>? UpdateAction { get => _updateAction; set { _updateAction = value; canBeUpdated = true; startsOver = value != null; LoadMoreUntilScrollable(); } }
+    // Nothing was loaded with the current UpdateAction yet. Whether the list can be scrolled says nothing then: until the
+    // next layout, that is still about the items it had before.
+    private bool startsOver;
+    private bool NeedsMore => startsOver || GridViewScrollViewer.ScrollableHeight < 10;
     private bool _isGrouped = false;
     public bool IsGrouped
     {
@@ -90,32 +99,68 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
 
         if (scrollViewer.ScrollableHeight - scrollViewer.VerticalOffset < 200 && !e.IsIntermediate && canBeUpdated && UpdateAction != null && !isLoading)
         {
-            isLoading = true;
-            canBeUpdated = await UpdateAction.Invoke();
-            isLoading = false;
+            await LoadMore(UpdateAction);
+            LoadMoreUntilScrollable(); // It may have been given another list to load meanwhile.
         }
     }
 
-    private void CheckAndLoadMoreIfNeeded()
+    private async Task LoadMore(Func<Task<bool>> load)
     {
-        if (GridViewScrollViewer.ScrollableHeight < 10)
+        isLoading = true;
+        startsOver = false;
+        try
         {
-            LoadMoreUntilScrollable();
+            bool hasMore = await load();
+            if (load == UpdateAction)
+            {
+                canBeUpdated = hasMore;
+            }
+        }
+        finally
+        {
+            isLoading = false;
         }
     }
 
     private async void LoadMoreUntilScrollable()
     {
-        while (GridViewScrollViewer.ScrollableHeight < 10 && canBeUpdated && !isLoading && UpdateAction != null)
+        while (NeedsMore && canBeUpdated && !isLoading && UpdateAction != null)
         {
-            isLoading = true;
-            canBeUpdated = await UpdateAction.Invoke();
-            isLoading = false;
+            await LoadMore(UpdateAction);
         }
+    }
+
+    /// <summary>Items are there at once instead of moving in, for a page that animates them itself.</summary>
+    public void DisableItemTransitions() => PictureGridView.ItemContainerTransitions = [];
+
+    /// <summary>The items' parts that move to and from another page. The list has to be laid out.</summary>
+    internal AlbumsView GetView(UIElement[] rest)
+    {
+        List<AlbumParts> parts = [];
+        foreach (var item in Items)
+        {
+            var container = PictureGridView.ContainerFromItem(item);
+            if (AlbumFlight.Find<Grid>(container, "ControlGrid") is Grid grid
+                && AlbumFlight.Find<Image>(grid, "Image") is Image image
+                && AlbumFlight.Find<StackPanel>(grid, "Info") is StackPanel info
+                && AlbumFlight.Find<TextBlock>(info, "TitleTextBlock") is TextBlock title
+                && AlbumFlight.Find<TextBlock>(info, "SubtitleTextBlock") is TextBlock subtitle)
+            {
+                parts.Add(new(item.ApiObject, image, 0, item.ListImage, info, title, subtitle, [grid]));
+            }
+        }
+        return new(GridViewScrollViewer, parts, rest);
     }
 
     private void GridView_ItemClick(object sender, ItemClickEventArgs e)
     {
+        if (OpenItem != null && e.ClickedItem is InfoWithPicture clicked)
+        {
+            _storedObject = clicked;
+            OpenItem(clicked);
+            return;
+        }
+
         // Get the collection item corresponding to the clicked item.
         if (PictureGridView.ContainerFromItem(e.ClickedItem) is GridViewItem container)
         {
@@ -139,7 +184,7 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        if (_storedObject != null)
+        if (_storedObject != null && Items.Contains(_storedObject))
         {
             // If the connected item appears outside the viewport, scroll it into view.
             PictureGridView.ScrollIntoView(_storedObject, ScrollIntoViewAlignment.Default);
@@ -177,7 +222,7 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
     {
         if (UpdateAction != null)
         {
-            CheckAndLoadMoreIfNeeded();
+            LoadMoreUntilScrollable();
         }
     }
 

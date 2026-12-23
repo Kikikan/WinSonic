@@ -42,6 +42,11 @@ namespace WinSonic.Pages
             SongGridTable.EmptyText = "This album has no songs.";
         }
 
+        /// <summary>The album's parts that move to and from the page it was opened from.</summary>
+        internal AlbumsView? GetAlbum() => DetailedObject == null ? null : new(this,
+            new AlbumParts[] { new(DetailedObject.ApiObject, detailedImage, 0, DetailedObject.ListImage, namePanel, titleTextBlock, artistTextBlock, [detailedImage]) },
+            [NoteTextBlock, moreInfoPanel]);
+
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);

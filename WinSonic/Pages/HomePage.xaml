@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WinSonic.Pages.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:WinSonic.Controls"
+    SizeChanged="Page_SizeChanged">
+
+    <Page.Resources>
+        <Style x:Key="IconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+    </Page.Resources>
+
+    <Grid MaxWidth="1400" Padding="28 14 28 0" RowSpacing="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <!-- Smaller than on other pages: the player takes up room that has to be left for the albums. -->
+        <TextBlock Text="Home" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1"/>
+        <Button x:Name="RefreshButton" HorizontalAlignment="Right" Style="{StaticResource IconButtonStyle}" Click="RefreshButton_Click"
+                AutomationProperties.Name="Refresh" ToolTipService.ToolTip="Refresh">
+            <FontIcon Glyph="&#xE72C;" FontSize="16"/>
+        </Button>
+
+        <!-- Doesn't scroll: the card is the only player on this page. -->
+        <Grid x:Name="FixedPanel" Grid.Row="1" ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="CardColumn" Width="330"/>
+                <ColumnDefinition x:Name="AddedColumn" Width="*"/>
+            </Grid.ColumnDefinitions>
+            <controls:PlayerCard x:Name="Card"/>
+            <controls:AlbumPanel x:Name="AddedPanel" Grid.Column="1" List="newest" Look="Covers" Count="10">
+                <controls:AlbumPanel.Commands>
+                    <Button Tag="{x:Bind AddedPanel}" Style="{StaticResource IconButtonStyle}" Click="SeeAllButton_Click"
+                            AutomationProperties.AutomationId="SeeAllAddedButton"
+                            AutomationProperties.Name="See all: Recently added" ToolTipService.ToolTip="See all: Recently added">
+                        <FontIcon Glyph="&#xE76C;" FontSize="14"/>
+                    </Button>
+                </controls:AlbumPanel.Commands>
+            </controls:AlbumPanel>
+        </Grid>
+
+        <ScrollViewer x:Name="Scroller" Grid.Row="2" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" Margin="0 0 -20 0" Padding="0 0 20 0">
+            <!-- The columns and the places in them depend on the page's width; see SetLayout. -->
+            <Grid x:Name="ListsPanel" ColumnSpacing="14" RowSpacing="14" Padding="0 0 0 20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <controls:AlbumPanel x:Name="MostPlayedPanel" List="frequent" Look="Rows" Count="5" EmptyText="Nothing played yet" AreaSizeChanged="Panel_AreaSizeChanged">
+                    <controls:AlbumPanel.Commands>
+                        <Button Tag="{x:Bind MostPlayedPanel}" Style="{StaticResource IconButtonStyle}" Click="SeeAllButton_Click"
+                                AutomationProperties.AutomationId="SeeAllMostPlayedButton"
+                                AutomationProperties.Name="See all: Most played" ToolTipService.ToolTip="See all: Most played">
+                            <FontIcon Glyph="&#xE76C;" FontSize="14"/>
+                        </Button>
+                    </controls:AlbumPanel.Commands>
+                </controls:AlbumPanel>
+                <controls:AlbumPanel x:Name="RecentPanel" List="recent" Look="Rows" Count="5" EmptyText="Nothing played yet" AreaSizeChanged="Panel_AreaSizeChanged">
+                    <controls:AlbumPanel.Commands>
+                        <Button Tag="{x:Bind RecentPanel}" Style="{StaticResource IconButtonStyle}" Click="SeeAllButton_Click"
+                                AutomationProperties.AutomationId="SeeAllRecentButton"
+                                AutomationProperties.Name="See all: Recently played" ToolTipService.ToolTip="See all: Recently played">
+                            <FontIcon Glyph="&#xE76C;" FontSize="14"/>
+                        </Button>
+                    </controls:AlbumPanel.Commands>
+                </controls:AlbumPanel>
+                <controls:AlbumPanel x:Name="RandomPanel" Title="Random" List="random" Look="BareCovers" Count="16" AreaSizeChanged="Panel_AreaSizeChanged">
+                    <controls:AlbumPanel.Commands>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="SongMixButton" Style="{StaticResource IconButtonStyle}" Click="SongMixButton_Click"
+                                    AutomationProperties.Name="Song mix" ToolTipService.ToolTip="Song mix: random songs from your library">
+                                <FontIcon Glyph="&#xEC4F;" FontSize="16"/>
+                            </Button>
+                            <Button x:Name="AlbumMixButton" Style="{StaticResource IconButtonStyle}" Click="AlbumMixButton_Click"
+                                    AutomationProperties.Name="Album mix" ToolTipService.ToolTip="Album mix: random albums, songs in order">
+                                <FontIcon Glyph="&#xE93C;" FontSize="16"/>
+                            </Button>
+                            <Button x:Name="DecadeMixButton" Style="{StaticResource IconButtonStyle}"
+                                    AutomationProperties.Name="Decade mix" ToolTipService.ToolTip="Decade mix: random songs from a decade">
+                                <Button.Flyout>
+                                    <MenuFlyout x:Name="DecadeMenu" Placement="BottomEdgeAlignedRight" Opening="DecadeMenu_Opening"/>
+                                </Button.Flyout>
+                                <FontIcon Glyph="&#xE787;" FontSize="16"/>
+                            </Button>
+                            <Border Width="1" Height="18" Margin="4 0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                            <Button x:Name="OtherAlbumsButton" Style="{StaticResource IconButtonStyle}" Click="OtherAlbumsButton_Click"
+                                    AutomationProperties.Name="Show other albums" ToolTipService.ToolTip="Show other albums">
+                                <FontIcon Glyph="&#xE72C;" FontSize="16"/>
+                            </Button>
+                        </StackPanel>
+                    </controls:AlbumPanel.Commands>
+                </controls:AlbumPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- Shown instead of the albums when there is no server to get them from. -->
+        <StackPanel x:Name="NoServerPanel" Grid.Row="2" Visibility="Collapsed" Spacing="12" MaxWidth="420"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock Text="No server is set up yet." TextWrapping="Wrap" TextAlignment="Center"
+                       Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Button Content="Add a server" HorizontalAlignment="Center" Click="AddServerButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Page>

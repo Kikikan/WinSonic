@@ -69,6 +69,7 @@ namespace WinSonic.Player
                 RadioFailed?.Invoke(this, $"\u201c{station.Name}\u201d has no web address that can be played.");
                 return;
             }
+            MusicStarts++;
             if (CurrentStation == null)
             {
                 // A queue that played to its end starts its last song over.

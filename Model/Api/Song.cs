@@ -20,6 +20,8 @@
         public string? ContentType { get; private set; }
         public int DiskNumber { get; private set; }
         public int Track { get; private set; }
+        /// <summary>The year it came out, or null if the server didn't say.</summary>
+        public int? Year { get; private set; }
         public bool IsFavourite { get; set; }
         public int Duration { get; private set; }
         /// <summary>Bitrate of the original file in kbps, or 0 if the server didn't say.</summary>
@@ -42,6 +44,7 @@
             MainArtist = child.Artists?.FirstOrDefault(a => a.Id == ArtistId)?.Name ?? Artist;
             DiskNumber = child.DiscNumber ?? 0;
             Track = child.Track ?? 0;
+            Year = child.Year;
             IsFavourite = child.Starred != null;
             Duration = child.Duration ?? 0;
             ContentType = child.ContentType;

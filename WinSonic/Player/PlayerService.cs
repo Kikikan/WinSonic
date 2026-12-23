@@ -202,6 +202,12 @@ namespace WinSonic.Player
             _watchdog.Start();
         }
 
+        /// <summary>
+        /// Goes up whenever the user starts other music: a new queue, a picked song or a station. Something that takes a
+        /// while to prepare its songs can tell by it that they aren't wanted any more. Used on the UI thread.
+        /// </summary>
+        public int MusicStarts { get; private set; }
+
         public IReadOnlyList<Song> Queue
         {
             get { lock (_lock) { return _entries.Select(e => e.Song).ToList(); } }
@@ -601,6 +607,7 @@ namespace WinSonic.Player
             {
                 return;
             }
+            MusicStarts++;
             LeaveRadio();
             lock (_lock)
             {
@@ -684,6 +691,7 @@ namespace WinSonic.Player
             Attach();
             if (startPlaying)
             {
+                MusicStarts++;
                 _list.MoveTo((uint)_list.Items.IndexOf(first.Item));
                 StartPlaying();
             }
@@ -701,6 +709,7 @@ namespace WinSonic.Player
                 }
                 _idle = false;
             }
+            MusicStarts++;
             if (CurrentStation != null)
             {
                 var songs = Queue;

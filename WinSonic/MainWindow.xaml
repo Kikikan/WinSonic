@@ -125,8 +125,14 @@
                         ItemInvoked="NavView_ItemInvoked"
                         IsBackEnabled="False"
                         IsBackButtonVisible="Visible"
-                        BackRequested="MainNav_BackRequested">
+                        BackRequested="MainNav_BackRequested"
+                        IsPaneOpen="False">
             <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="HomeItem" Tag="WinSonic.Pages.HomePage" Content="Home">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xe80f;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Tag="WinSonic.Pages.AlbumsPage" Content="Albums">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xe93c;" />
@@ -180,27 +186,33 @@
 
             <Grid>
                 <Frame x:Name="ContentFrame" IsTabStop="True"
-                NavigationFailed="ContentFrame_NavigationFailed" Navigated="ContentFrame_Navigated"/>
+                NavigationFailed="ContentFrame_NavigationFailed" Navigating="ContentFrame_Navigating" Navigated="ContentFrame_Navigated"/>
             </Grid>
         </NavigationView>
-        <Grid Grid.Row="2" Margin="15 0">
+        <!-- Collapsed while there is nothing to play, and on the home page, whose player card takes its place. -->
+        <Grid x:Name="PlayerBarHost" Grid.Row="2" Padding="15 0" Visibility="Collapsed" SizeChanged="PlayerBarHost_SizeChanged">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="auto"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Button x:Name="SongInfoButton" Background="Transparent" BorderThickness="0" Padding="0" Click="SongInfoButton_Click">
-                <StackPanel x:Name="SongInfoStackPanel"  Orientation="Horizontal" Grid.Column="0" >
-                    <Image x:Name="CoverImage" MaxHeight="95" Margin="5"/>
-                    <StackPanel Margin="10" VerticalAlignment="Center">
+            <Button x:Name="SongInfoButton" Background="Transparent" BorderThickness="0" Padding="0" Click="SongInfoButton_Click"
+                    ToolTipService.ToolTip="Open the player page">
+                <!-- The cover, the gap and the text styles are the same as in the home page's card, which this turns into. -->
+                <StackPanel x:Name="SongInfoStackPanel" Orientation="Horizontal" Spacing="14" Margin="5">
+                    <Grid x:Name="CoverBox" Width="90" Height="90" CornerRadius="4" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                        <FontIcon Glyph="&#xEC4F;" FontSize="24" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                        <Image x:Name="CoverImage" Stretch="Uniform"/>
+                    </Grid>
+                    <StackPanel x:Name="SongInfoText" VerticalAlignment="Center">
                         <TextBlock Text="{x:Bind NowPlaying.Title, Mode=OneWay}" AutomationProperties.AutomationId="NowPlayingTitle"
-                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
-                        <TextBlock Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"/>
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </StackPanel>
             </Button>
-            
 
-            <controls:PlayerBar Grid.Column="1" Margin="12 0 0 0"/>
+            <controls:PlayerBar x:Name="PlayerControls" Grid.Column="1" Margin="12 0 0 0"/>
         </Grid>
 
         <!-- Problems that don't need a decision, such as the server being unreachable. -->
@@ -209,6 +221,12 @@
                 Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" CornerRadius="{ThemeResource ControlCornerRadius}">
             <InfoBar x:Name="NoticeInfoBar" IsOpen="False" Severity="Warning" Title="Connection problem"/>
         </Border>
+
+        <!-- Albums on their way between the home page and a full list. -->
+        <controls:AlbumFlight x:Name="Albums" Grid.RowSpan="3" Canvas.ZIndex="490"/>
+
+        <!-- The player on its way between the home page's card and the bar. -->
+        <controls:PlayerFlight x:Name="Flight" Grid.RowSpan="3" Canvas.ZIndex="500"/>
 
         <!-- Loading Overlay -->
         <Grid x:Name="LoadingOverlay"

@@ -14,7 +14,8 @@ namespace WinSonic.Controls
 {
     /// <summary>
     /// Playback controls for music: previous, play/pause, next, shuffle, repeat, a seek bar with times, the playing
-    /// song's heart and the volume. While the radio is on, there is also a button to stop it. <see cref="Compact"/> leaves out all but the transport and seek bar.
+    /// song's heart and the volume. While the radio is on, there is also a button to stop it. <see cref="Compact"/> leaves out
+    /// all but the transport and seek bar, and <see cref="Stacked"/> makes it narrow enough for the home page's card.
     /// </summary>
     public sealed partial class PlayerBar : UserControl
     {
@@ -56,6 +57,24 @@ namespace WinSonic.Controls
             {
                 SidePanel.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
                 ShuffleButton.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+
+        private bool stacked;
+
+        /// <summary>Everything the bar has, with the heart and the volume below the seek bar instead of beside it.</summary>
+        public bool Stacked
+        {
+            get => stacked;
+            set
+            {
+                stacked = value;
+                Grid.SetRow(SidePanel, value ? 1 : 0);
+                Grid.SetColumn(SidePanel, value ? 0 : 1);
+                Grid.SetColumnSpan(SidePanel, value ? 2 : 1);
+                Grid.SetColumnSpan(MainPanel, value ? 2 : 1);
+                VolumeSlider.Width = value ? double.NaN : 110;
+                UpdateButtons();
             }
         }
 
@@ -130,6 +149,11 @@ namespace WinSonic.Controls
             ShuffleButton.IsEnabled = hasQueue && !radio;
             RepeatButton.IsEnabled = !radio;
             StopRadioButton.Visibility = radio ? Visibility.Visible : Visibility.Collapsed;
+            if (Stacked)
+            {
+                // There is no room for both, and nothing to shuffle on the radio.
+                ShuffleButton.Visibility = radio ? Visibility.Collapsed : Visibility.Visible;
+            }
             SeekSlider.IsEnabled = player.CurrentSong != null;
         }
 

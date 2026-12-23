@@ -439,6 +439,23 @@ namespace WinSonic.Model.Api
             }
         }
 
+        /// <summary>Random songs, optionally only from some years. Not every server respects the years.</summary>
+        /// <param name="size">500 is the most a server gives at once.</param>
+        public static async Task<List<Song>> GetRandomSongs(Server server, int size = 500, int? fromYear = null, int? toYear = null)
+        {
+            List<(string, string)> parameters = [("size", size.ToString())];
+            if (fromYear != null)
+            {
+                parameters.Add(("fromYear", fromYear.Value.ToString()));
+            }
+            if (toYear != null)
+            {
+                parameters.Add(("toYear", toYear.Value.ToString()));
+            }
+            var rs = await Execute<GetRandomSongsSuccessResponse>(server, "/rest/getRandomSongs", parameters);
+            return [.. (rs.RandomSongs?.Song ?? []).Select(s => new Song(s, server))];
+        }
+
         public static async Task<List<Playlist>> GetPlaylists(Server server)
         {
             var rs = await Execute<GetPlaylistsSuccessResponse>(server, "/rest/getPlaylists", []);

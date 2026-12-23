@@ -15,7 +15,7 @@ namespace FakeSubsonic;
 /// <param name="TrackGain">ReplayGain in dB, like <paramref name="AlbumGain"/>.</param>
 public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180,
     int BitRate = 0, string? Genre = null, string? FeaturedArtist = null,
-    double Tone = 0, bool Flac = false, double? TrackGain = null, double? AlbumGain = null);
+    double Tone = 0, bool Flac = false, double? TrackGain = null, double? AlbumGain = null, int? Year = null);
 
 /// <summary>A radio station in the server's list.</summary>
 public record FakeStation(string Id, string Name, string StreamUrl, string? HomePageUrl = null);
@@ -106,6 +106,9 @@ public sealed class FakeSubsonicServer : IDisposable
 
     /// <summary>Hang up halfway through every song sent while this is set.</summary>
     public bool CutStreams { get; set; }
+
+    /// <summary>Answer getRandomSongs with songs of any year, whatever years were asked for.</summary>
+    public bool IgnoresYears { get; set; }
 
     /// <summary>Endpoints this server doesn't have, which answer with 404.</summary>
     public HashSet<string> MissingEndpoints { get; } = [];
@@ -499,6 +502,17 @@ public sealed class FakeSubsonicServer : IDisposable
                     .Skip(Int("offset", query, 0)).Take(Math.Min(Int("count", query, 10), 500)).Select(SongJson)),
             },
         },
+        // Like real servers, at most 500. Not in random order, which would make tests random as well.
+        "getRandomSongs" => new()
+        {
+            ["randomSongs"] = new JsonObject
+            {
+                ["song"] = Array(Songs.Where(s => IgnoresYears
+                        || ((query["fromYear"] == null || s.Year >= Int("fromYear", query, 0))
+                            && (query["toYear"] == null || s.Year <= Int("toYear", query, 0))))
+                    .Take(Math.Min(Int("size", query, 10), 500)).Select(SongJson)),
+            },
+        },
         // Every song, the one asked about too, as some servers do.
         "getSimilarSongs" => new() { ["similarSongs"] = new JsonObject { ["song"] = Array(Songs.Take(Int("count", query, 50)).Select(SongJson)) } },
         // Most popular first, which here is the reverse of the titles' order.
@@ -577,7 +591,7 @@ public sealed class FakeSubsonicServer : IDisposable
         ["id"] = song.Id, ["isDir"] = false, ["title"] = song.Title,
         ["artist"] = song.FeaturedArtist == null ? song.Artist : $"{song.Artist} feat. {song.FeaturedArtist}", ["album"] = song.Album,
         ["artistId"] = ArtistId(song.Artist), ["albumId"] = AlbumId(song), ["played"] = "",
-        ["genre"] = song.Genre, ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = song.Flac ? "audio/flac" : "audio/wav", ["suffix"] = song.Flac ? "flac" : "wav",
+        ["genre"] = song.Genre, ["year"] = song.Year, ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = song.Flac ? "audio/flac" : "audio/wav", ["suffix"] = song.Flac ? "flac" : "wav",
         ["replayGain"] = new JsonObject { ["trackGain"] = song.TrackGain, ["albumGain"] = song.AlbumGain },
     };
 

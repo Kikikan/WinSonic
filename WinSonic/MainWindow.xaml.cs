@@ -14,6 +14,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using WinRT.Interop;
+using WinSonic.Controls;
 using WinSonic.Model.Api;
 using WinSonic.Pages;
 using WinSonic.Pages.Details;
@@ -32,7 +33,7 @@ namespace WinSonic
     {
         public static MainWindow? Instance { get; private set; } // Singleton for easy access
 
-        private static readonly List<Type> BackAllowedPages = [typeof(AlbumDetailPage), typeof(ArtistDetailPage), typeof(PlaylistDetailPage), typeof(GenreDetailPage), typeof(PlayerPage)];
+        private static readonly List<Type> BackAllowedPages = [typeof(AlbumDetailPage), typeof(ArtistDetailPage), typeof(PlaylistDetailPage), typeof(GenreDetailPage), typeof(PlayerPage), typeof(AlbumListPage)];
         public Frame NavFrame { get { return ContentFrame; } }
         private bool _isLoading = true;
         public bool IsLoading { get => _isLoading; set { _isLoading = value; LoadingOverlay.Visibility = value ? Visibility.Visible : Visibility.Collapsed; } }
@@ -42,6 +43,11 @@ namespace WinSonic
             DispatcherQueue.TryEnqueue(() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName)));
 
         public NowPlayingInfo? NowPlaying { get; private set; }
+        /// <summary>
+        /// The playing song's cover. The bar and the home page's card share this one image: a second one would only load
+        /// once it is visible, and the cover would be empty for a moment when one player turns into the other.
+        /// </summary>
+        internal BitmapImage? Cover { get; private set; }
         public ICommand ShowWindowCommand { get; }
         public ICommand DoubleClickCommand { get; }
         public ICommand? CancelCloseCommand { get; }
@@ -66,6 +72,7 @@ namespace WinSonic
             DoubleClickCommand = new RelayCommand(DoubleClick);
 
             App.Current.Player.NowPlayingChanged += Player_NowPlayingChanged;
+            App.Current.Player.QueueChanged += (_, _) => UpdatePlayerBar();
             App.Current.Player.RadioFailed += (_, message) => ShowNotice(message, "Radio");
             noticeTimer.Tick += (_, _) => { noticeTimer.Stop(); NoticeInfoBar.IsOpen = false; };
             // Preview: the shortcuts work wherever the focus is, even in a list that would use the key itself.
@@ -148,15 +155,84 @@ namespace WinSonic
             // Only when it changes: a new track on a station keeps the picture.
             if (NowPlaying?.Cover != cover)
             {
-                CoverImage.Source = NowPlaying?.Cover is Uri uri ? new BitmapImage(uri) : null;
+                Cover = NowPlaying?.Cover is Uri uri ? new BitmapImage(uri) : null;
+                CoverImage.Source = Cover;
             }
             OnPropertyChanged(nameof(NowPlaying));
+            UpdatePlayerBar();
+        }
+
+        private void PlayerBarHost_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            // Leaves the seek bar its room, however long the title is.
+            SongInfoText.MaxWidth = Math.Clamp(e.NewSize.Width * 0.25, 100, 360);
+        }
+
+        /// <summary>There is something to play, whether it plays or not.</summary>
+        private static bool HasContent => App.Current.Player.Queue.Count > 0 || App.Current.Player.CurrentStation != null;
+
+        private bool ShowsPlayerBar => PlayerBarHost.Visibility == Visibility.Visible && !barIsLeaving;
+        // The bar is sliding away and will be collapsed.
+        private bool barIsLeaving;
+
+        /// <summary>
+        /// Shows the player bar if there is something to play and the page has no player of its own. This is the only place
+        /// that decides it.
+        /// </summary>
+        /// <param name="slide">Whether the bar comes and goes with an animation, if it does.</param>
+        private void UpdatePlayerBar(bool slide = true)
+        {
+            bool show = HasContent && ContentFrame.Content is not (null or HomePage);
+            if (show == ShowsPlayerBar)
+            {
+                return;
+            }
+            if (show)
+            {
+                if (barIsLeaving)
+                {
+                    Flight.Stop();
+                }
+                PlayerBarHost.Visibility = Visibility.Visible;
+                if (slide)
+                {
+                    MainGrid.UpdateLayout();
+                    Flight.SlideIn(PlayerBarHost);
+                }
+            }
+            else if (slide)
+            {
+                barIsLeaving = true;
+                Flight.SlideOut(PlayerBarHost, Collapse);
+            }
+            else
+            {
+                Collapse();
+            }
+
+            void Collapse()
+            {
+                barIsLeaving = false;
+                PlayerBarHost.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private PlayerParts BarParts()
+        {
+            // The player page shows the cover and the title itself.
+            bool hasInfo = SongInfoStackPanel.Visibility == Visibility.Visible;
+            return new(PlayerBarHost, 0, hasInfo ? CoverBox : null, hasInfo ? SongInfoText : null, [PlayerControls]);
         }
 
         private async void Grid_Loaded(object sender, RoutedEventArgs e)
         {
             await UnsuccessfulConnectionDialog.ShowDialog(MainGrid.XamlRoot, await ((App)Application.Current).RoamingSettings.ServerSettings.InitializeServers());
             IsLoading = false;
+            if (ContentFrame.Content == null)
+            {
+                MainNav.SelectedItem = HomeItem;
+                ContentFrame.Navigate(typeof(HomePage), null, new SuppressNavigationTransitionInfo());
+            }
             App.Current.Songs.ResumeDownloads();
             await App.Current.QueueKeeper.Start();
         }
@@ -193,7 +269,11 @@ namespace WinSonic
 
             if (navPageType is not null && !Type.Equals(preNavPageType, navPageType))
             {
-                ContentFrame.Navigate(navPageType, null, transitionInfo);
+                if (navPageType == typeof(HomePage))
+                {
+                    transitionInfo = new SuppressNavigationTransitionInfo(); // The player moves there, so the page has to stand still.
+                }
+                Navigate(navPageType, () => ContentFrame.Navigate(navPageType, null, transitionInfo));
             }
         }
 
@@ -228,9 +308,80 @@ namespace WinSonic
             }
             else
             {
-                ContentFrame.GoBack();
+                if (ContentFrame.BackStack[^1].SourcePageType == typeof(HomePage))
+                {
+                    // As in NavView_Navigate.
+                    Navigate(typeof(HomePage), () => ContentFrame.GoBack(new SuppressNavigationTransitionInfo()));
+                }
+                else if (ContentFrame.BackStack[^1].SourcePageType == typeof(AlbumListPage) && ContentFrame.Content is AlbumDetailPage)
+                {
+                    MoveAlbums(null, () => ContentFrame.GoBack(new SuppressNavigationTransitionInfo()));
+                }
+                else
+                {
+                    ContentFrame.GoBack();
+                }
             }
             return true;
+        }
+
+        internal void OpenAlbumList(AlbumListRequest request) =>
+            MoveAlbums(request.List, () => ContentFrame.Navigate(typeof(AlbumListPage), request, new SuppressNavigationTransitionInfo()));
+
+        /// <summary>Opens an album from the home page or a full list.</summary>
+        internal void OpenAlbum(InfoWithPicture album) =>
+            MoveAlbums(null, () => ContentFrame.Navigate(album.DetailsType, album, new SuppressNavigationTransitionInfo()));
+
+        /// <summary>Changes the page, and moves the albums back if that leads from a full list or an album to the home page.</summary>
+        private void Navigate(Type page, Action navigate)
+        {
+            if (page == typeof(HomePage) && ContentFrame.Content is AlbumListPage list)
+            {
+                MoveAlbums(list.List, navigate);
+            }
+            else if (page == typeof(HomePage) && ContentFrame.Content is AlbumDetailPage)
+            {
+                MoveAlbums(null, navigate);
+            }
+            else
+            {
+                navigate();
+            }
+        }
+
+        /// <summary>Changes between the home page, a full list and an album, and moves the albums that both pages show.</summary>
+        /// <param name="list">The list that is opened or left, or null if it is an album.</param>
+        private void MoveAlbums(SubsonicApiHelper.AlbumListType? list, Action navigate)
+        {
+            var from = Albums.Measure(GetAlbums());
+            object left = ContentFrame.Content;
+            navigate();
+            object opened = ContentFrame.Content;
+            if (from == null || ReferenceEquals(left, opened))
+            {
+                return;
+            }
+            MainGrid.UpdateLayout();
+            if (!Albums.Start(from, GetAlbums()))
+            {
+                // The page may need another moment to create its albums.
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (ReferenceEquals(ContentFrame.Content, opened))
+                    {
+                        MainGrid.UpdateLayout();
+                        Albums.Start(from, GetAlbums());
+                    }
+                });
+            }
+
+            AlbumsView? GetAlbums() => ContentFrame.Content switch
+            {
+                HomePage home => list is SubsonicApiHelper.AlbumListType type ? home.GetAlbums(type) : home.GetOpenedAlbums(),
+                AlbumListPage page => page.GetAlbums(),
+                AlbumDetailPage album => album.GetAlbum(),
+                _ => null,
+            };
         }
 
         /// <summary>The settings have pages of their own to go back from, and call this when theirs changes.</summary>
@@ -331,11 +482,59 @@ namespace WinSonic
             });
         }
 
+        // The page that was open before the last navigation.
+        private Type? leftPage;
+
+        private void ContentFrame_Navigating(object sender, NavigatingCancelEventArgs e)
+        {
+            Albums.Stop();
+            leftPage = ContentFrame.CurrentSourcePageType;
+            var home = ContentFrame.Content as HomePage;
+            bool changesPlayer = HasContent && home != null != (e.SourcePageType == typeof(HomePage));
+            Flight.Prepare(!changesPlayer ? null : home != null ? home.Player.Parts : ShowsPlayerBar ? BarParts() : null);
+        }
+
+        /// <summary>Turns the player that was visible before the page changed into the one that is now.</summary>
+        /// <param name="page">The page that was opened.</param>
+        private void MovePlayer(Page page, bool coverArrives)
+        {
+            // Not at once: a layout before the page's OnNavigatedTo, which comes after Navigated, would evaluate its
+            // bindings without what it was opened with. Loaded still comes before the page is first drawn.
+            page.Loaded += Page_Loaded;
+
+            void Page_Loaded(object sender, RoutedEventArgs e)
+            {
+                page.Loaded -= Page_Loaded;
+                if (!ReferenceEquals(ContentFrame.Content, page))
+                {
+                    return;
+                }
+                var home = page as HomePage;
+                home?.Player.Update(); // It doesn't follow the player while another page is open.
+                MainGrid.UpdateLayout();
+                if (home != null)
+                {
+                    Flight.Start(home.Player.Parts, Cover, NowPlaying, coverArrives);
+                }
+                else
+                {
+                    Flight.Start(BarParts(), Cover, NowPlaying);
+                }
+            }
+        }
+
         private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
         {
-            if (e.SourcePageType != typeof(PlayerPage))
+            // Before anything is animated: whatever happens to the animations, the right player is there.
+            bool isPlayerPage = e.SourcePageType == typeof(PlayerPage);
+            SongInfoStackPanel.Visibility = isPlayerPage ? Visibility.Collapsed : Visibility.Visible;
+            UpdatePlayerBar(slide: false);
+            if (Flight.IsPrepared && e.Content is Page page)
             {
-                SongInfoStackPanel.Visibility = Visibility.Visible;
+                MovePlayer(page, coverArrives: leftPage == typeof(PlayerPage) && e.NavigationMode == NavigationMode.Back);
+            }
+            if (!isPlayerPage)
+            {
                 this.DispatcherQueue.TryEnqueue(() =>
                 {
                     var animation = ConnectedAnimationService.GetForCurrentView().GetAnimation("coverImageBackAnimation");
@@ -343,19 +542,21 @@ namespace WinSonic
                     if (animation != null)
                     {
                         animation.Configuration = new DirectConnectedAnimationConfiguration();
-                        animation.TryStart(CoverImage);
+                        animation.TryStart(ContentFrame.Content is HomePage home ? home.Player.Cover : CoverBox);
                     }
                 });
             }
             UpdateBackButton();
         }
 
-        private void SongInfoButton_Click(object sender, RoutedEventArgs e)
+        private void SongInfoButton_Click(object sender, RoutedEventArgs e) => OpenPlayerPage(CoverBox);
+
+        /// <summary>Opens the player page, where the cover moves to from <paramref name="cover"/>.</summary>
+        internal void OpenPlayerPage(UIElement cover)
         {
             var animationService = ConnectedAnimationService.GetForCurrentView();
-            animationService.PrepareToAnimate("coverImageAnimation", CoverImage);
+            animationService.PrepareToAnimate("coverImageAnimation", cover);
             NavFrame.Navigate(typeof(PlayerPage));
-            SongInfoStackPanel.Visibility = Visibility.Collapsed;
         }
 
         private async void AutoSuggestBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

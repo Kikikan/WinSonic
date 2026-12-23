@@ -31,6 +31,11 @@ namespace WinSonic.Player
         // Nothing is saved before the old queue was read, so that isn't lost.
         private bool _started;
 
+        /// <summary>The old queue was read and, if there was one, brought back.</summary>
+        public bool IsLoaded { get; private set; }
+        /// <summary><see cref="IsLoaded"/> became true, also when there was no queue or it couldn't be read.</summary>
+        public event EventHandler? Loaded;
+
         public QueueKeeper(PlayerService player, ServerSettingGroup servers, string folder)
         {
             _player = player;
@@ -54,10 +59,18 @@ namespace WinSonic.Player
                 return;
             }
             _starting = true;
-            var state = await _memory.Load(_servers.Servers, _servers.ActiveServers, LoadTimeout);
-            if (state != null && _player.Queue.Count == 0)
+            try
             {
-                _player.Resume(state);
+                var state = await _memory.Load(_servers.Servers, _servers.ActiveServers, LoadTimeout);
+                if (state != null && _player.Queue.Count == 0)
+                {
+                    _player.Resume(state);
+                }
+            }
+            finally
+            {
+                IsLoaded = true;
+                Loaded?.Invoke(this, EventArgs.Empty);
             }
             _started = true;
             _player.QueueChanged += (_, _) => SaveSoon();

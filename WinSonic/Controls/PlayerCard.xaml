@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="WinSonic.Controls.PlayerCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:WinSonic.Controls"
+    Loaded="PlayerCard_Loaded"
+    Unloaded="PlayerCard_Unloaded">
+
+    <Grid x:Name="Outline" Padding="14 12" CornerRadius="8" BorderThickness="1"
+          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+        <Grid x:Name="Body" RowSpacing="10" VerticalAlignment="Top">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="HeadingText" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.HeadingLevel="Level2"
+                       AutomationProperties.AutomationId="PlayerCardHeading"/>
+
+            <Button x:Name="SongInfoButton" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="SongInfoButton_Click"
+                    ToolTipService.ToolTip="Open the player page">
+                <!-- The cover, the gap and the text styles are the same as in the player bar, which this turns into. -->
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid x:Name="CoverBox" Width="104" Height="104" CornerRadius="4" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                        <FontIcon Glyph="&#xEC4F;" FontSize="24" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                        <Image x:Name="CoverImage" Stretch="Uniform"/>
+                    </Grid>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <StackPanel x:Name="InfoText">
+                            <TextBlock x:Name="TitleText" AutomationProperties.AutomationId="NowPlayingTitle" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="SubtitleText" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <TextBlock x:Name="PlaceText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   AutomationProperties.AutomationId="QueuePlaceText"/>
+                        <TextBlock x:Name="EmptyText" Text="Nothing playing. Pick an album or start a mix." Visibility="Collapsed"
+                                   Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </Grid>
+            </Button>
+
+            <controls:PlayerBar x:Name="Controls" Grid.Row="2" Stacked="True"/>
+        </Grid>
+
+        <!-- Until the queue of the last session is back. -->
+        <ProgressRing x:Name="LoadingRing" IsActive="False" Visibility="Collapsed" Width="32" Height="32"/>
+    </Grid>
+</UserControl>

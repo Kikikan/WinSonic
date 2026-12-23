@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using WinSonic.Model.Api;
@@ -12,6 +14,12 @@ namespace WinSonic.ViewModel
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         public ApiObject ApiObject { get; set; }
         public Uri? IconUri { get; set; }
+        private ImageSource? _image;
+        /// <summary>
+        /// The picture at <see cref="IconUri"/>, for lists and for the album's page, which has it at once because the list
+        /// already loaded it. A smaller version can be set instead.
+        /// </summary>
+        public ImageSource? ListImage { get => _image ??= CreateImage(IconUri); set => _image = value; }
         public string Title { get; set; }
         public string Subtitle { get; set; }
         private bool _isFavourite;
@@ -33,6 +41,10 @@ namespace WinSonic.ViewModel
         {
             BackIconUri = backIconUri;
         }
+
+        /// <summary>A picture in the largest size that pages show it in, which is on the album's page.</summary>
+        public static ImageSource? CreateImage(Uri? uri) => uri == null ? null
+            : new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = 300, UriSource = uri };
 
         public override string ToString()
         {

@@ -20,14 +20,10 @@
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="auto"/>
                 </Grid.RowDefinitions>
-                <Image Grid.Row="0" x:Name="Image" Width="200" MaxHeight="200" Stretch="Uniform">
-                    <Image.Source>
-                        <BitmapImage UriSource="{x:Bind IconUri}"/>
-                    </Image.Source>
-                </Image>
+                <Image Grid.Row="0" x:Name="Image" Width="200" Height="200" Stretch="Uniform" Source="{x:Bind ListImage}"/>
                 <FontIcon x:Name="FavouriteIcon1" Glyph="&#xEB52;" Foreground="{ThemeResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0 0 5 5" FontSize="30" Visibility="{x:Bind IsFavourite, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"/>
                 <FontIcon x:Name="FavouriteIcon2" Glyph="&#xEB51;" Foreground="Black" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0 0 5 5" FontSize="30" Visibility="{x:Bind IsFavourite, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"/>
-                <StackPanel Grid.Row="1">
+                <StackPanel x:Name="Info" Grid.Row="1">
                     <TextBlock x:Name="TitleTextBlock" Text="{x:Bind Title}" FontWeight="Bold" MaxWidth="200" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="SubtitleTextBlock" Text="{x:Bind Subtitle}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
