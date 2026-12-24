@@ -20,6 +20,11 @@ public record FakeSong(string Id, string Title, string Artist = "Test Artist", s
 /// <summary>A radio station in the server's list.</summary>
 public record FakeStation(string Id, string Name, string StreamUrl, string? HomePageUrl = null);
 
+/// <summary>A public link.</summary>
+/// <param name="ItemIds">Songs or albums.</param>
+/// <param name="Expires">In milliseconds since 1970, or null for never.</param>
+public record FakeShare(string Id, string[] ItemIds, string Description = "", long? Expires = null, int Visits = 0);
+
 /// <summary>The play queue kept for the user.</summary>
 /// <param name="Position">In milliseconds.</param>
 public record FakeQueue(string[] SongIds, int Index, long Position, DateTimeOffset Changed);
@@ -58,6 +63,15 @@ public sealed class FakeSubsonicServer : IDisposable
 
     /// <summary>Refuse to change stations, as for a user who isn't an administrator.</summary>
     public bool StationsNeedAdmin { get; set; }
+
+    /// <summary>The public links; null for a server without sharing, which answers with 501 like Navidrome.</summary>
+    public List<FakeShare>? Shares { get; set; } = [];
+
+    /// <summary>Refuse to share, as for a user who isn't allowed to.</summary>
+    public bool SharingForbidden { get; set; }
+
+    /// <summary>When links expire that were made without a date, in milliseconds since 1970; null for never.</summary>
+    public long? DefaultShareExpiry { get; set; }
 
     /// <summary>The track title the station at <see cref="LiveStationUrl"/> announces; null for a station without titles.</summary>
     public string? StationTitle { get; set; }
@@ -286,6 +300,11 @@ public sealed class FakeSubsonicServer : IDisposable
             HandleStations(context, endpoint, query);
             return;
         }
+        if (endpoint is "getShares" or "createShare" or "updateShare" or "deleteShare")
+        {
+            HandleShares(context, endpoint, query);
+            return;
+        }
         if (endpoint.Contains("PlayQueue"))
         {
             HandlePlayQueue(context, endpoint, query);
@@ -402,6 +421,65 @@ public sealed class FakeSubsonicServer : IDisposable
         }
         WriteJson(context, "ok", []);
     }
+
+    private void HandleShares(HttpListenerContext context, string endpoint, NameValueCollection query)
+    {
+        if (Shares == null)
+        {
+            context.Response.StatusCode = 501;
+            return;
+        }
+        if (SharingForbidden)
+        {
+            WriteJson(context, "failed", Failed(50, "User is not authorized for the given operation."));
+            return;
+        }
+        if (endpoint == "getShares")
+        {
+            WriteJson(context, "ok", new() { ["shares"] = new JsonObject { ["share"] = Array(Shares.Select(ShareJson)) } });
+            return;
+        }
+        long? expires = long.TryParse(query["expires"], out long time) && time > 0 ? time : null;
+        string[] ids = query.GetValues("id") ?? [];
+        if (endpoint == "createShare")
+        {
+            if (ids.Length == 0 || !ids.All(id => Songs.Any(s => s.Id == id || AlbumId(s) == id)))
+            {
+                WriteJson(context, "failed", Failed(ids.Length == 0 ? 10 : 70, "Nothing to share"));
+                return;
+            }
+            var share = new FakeShare(Guid.NewGuid().ToString("N"), ids, query["description"] ?? "", expires ?? DefaultShareExpiry);
+            Shares.Add(share);
+            WriteJson(context, "ok", new() { ["shares"] = new JsonObject { ["share"] = Array([ShareJson(share)]) } });
+            return;
+        }
+        int index = Shares.FindIndex(s => s.Id == query["id"]);
+        if (index < 0)
+        {
+            WriteJson(context, "failed", Failed(70, "Share not found"));
+            return;
+        }
+        if (endpoint == "updateShare")
+        {
+            // Like Navidrome, a value that is left out is reset.
+            Shares[index] = Shares[index] with { Description = query["description"] ?? "", Expires = expires };
+        }
+        else
+        {
+            Shares.RemoveAt(index);
+        }
+        WriteJson(context, "ok", []);
+    }
+
+    // Like Navidrome, a shared album is one entry, not its songs.
+    private JsonObject ShareJson(FakeShare share) => With(new()
+    {
+        ["id"] = share.Id, ["url"] = $"{Address}/share/{share.Id}", ["description"] = share.Description, ["username"] = Username,
+        ["created"] = "2025-01-02T03:04:05Z", ["visitCount"] = share.Visits,
+        ["expires"] = share.Expires is long time ? DateTimeOffset.FromUnixTimeMilliseconds(time).ToString("o") : null,
+    }, "entry", share.ItemIds.Select(id => Songs.FirstOrDefault(s => s.Id == id) is FakeSong song
+        ? SongJson(song)
+        : Albums.Where(a => a.Key.Id == id).Select(a => new JsonObject { ["id"] = id, ["isDir"] = true, ["title"] = a.Key.Album }).First()));
 
     // What a station or the host of its playlist does, which is no part of the Subsonic API.
     private void ServeStation(HttpListenerContext context, string name)
@@ -527,7 +605,7 @@ public sealed class FakeSubsonicServer : IDisposable
         {
             ["album"] = With(AlbumJson(Albums.First(a => a.Key.Id == query["id"])), "song", Songs.Where(s => AlbumId(s) == query["id"]).Select(SongJson)),
         },
-        "getUser" => new() { ["user"] = new JsonObject { ["username"] = query["username"], ["adminRole"] = !StationsNeedAdmin } },
+        "getUser" => new() { ["user"] = new JsonObject { ["username"] = query["username"], ["adminRole"] = !StationsNeedAdmin, ["shareRole"] = !SharingForbidden } },
         "tokenInfo" => new() { ["tokenInfo"] = new JsonObject { ["username"] = Username } },
         "getAlbumInfo2" => new() { ["albumInfo"] = new JsonObject { ["notes"] = "Album notes" } },
         "getArtists" => new()

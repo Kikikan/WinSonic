@@ -163,6 +163,11 @@
                         <FontIcon Glyph="&#xec05;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Tag="WinSonic.Pages.SharesPage" Content="Shares">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xe72d;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Tag="WinSonic.Pages.DownloadsPage" Content="Downloads">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xe896;" />

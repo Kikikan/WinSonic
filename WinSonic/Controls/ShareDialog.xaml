@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="WinSonic.Controls.ShareDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Spacing="16" MinWidth="400">
+        <TextBlock x:Name="NoteText" TextWrapping="Wrap" Visibility="Collapsed"/>
+        <TextBox x:Name="DescriptionBox" Header="Description (optional)" AutomationProperties.AutomationId="ShareDescriptionBox"
+                 PlaceholderText="Shown to people who open the link"/>
+        <ComboBox x:Name="ExpiryBox" Header="Expires" AutomationProperties.AutomationId="ShareExpiryBox"
+                  HorizontalAlignment="Stretch" SelectionChanged="ExpiryBox_SelectionChanged">
+            <ComboBoxItem Content="Never"/>
+            <ComboBoxItem Content="After 1 day"/>
+            <ComboBoxItem Content="After 1 week"/>
+            <ComboBoxItem Content="After 1 month"/>
+            <ComboBoxItem Content="At the end of a day…"/>
+        </ComboBox>
+        <CalendarDatePicker x:Name="DateBox" Header="Last day" AutomationProperties.AutomationId="ShareDateBox"
+                            HorizontalAlignment="Stretch" Visibility="Collapsed"/>
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False"/>
+    </StackPanel>
+</UserControl>

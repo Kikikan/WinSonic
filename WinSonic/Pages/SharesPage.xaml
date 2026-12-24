@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WinSonic.Pages.SharesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:control="using:WinSonic.Pages.Control"
+    Loaded="Page_Loaded">
+
+    <Grid Margin="36 0 36 0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Shares" Style="{StaticResource HeaderTextBlockStyle}" Margin="0 40 0 36"/>
+        <CommandBar Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Right" OverflowButtonVisibility="Collapsed">
+            <AppBarButton x:Name="RefreshButton" AutomationProperties.AutomationId="RefreshSharesButton" AutomationProperties.Name="Refresh" Click="RefreshButton_Click" ToolTipService.ToolTip="Refresh">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE72C;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+        </CommandBar>
+        <control:GridTable x:Name="ShareGridTable" Grid.Row="1" Margin="0 0 20 0"
+                           RowRightTapped="ShareGridTable_RowRightTapped"/>
+    </Grid>
+</Page>

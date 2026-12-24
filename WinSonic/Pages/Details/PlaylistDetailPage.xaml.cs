@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using WinSonic.Controls;
@@ -65,6 +66,8 @@ namespace WinSonic.Pages.Details
         private async void Page_Loaded(object sender, RoutedEventArgs e)
         {
             await LoadPlaylist();
+            ShareButton.Visibility = DetailedObject != null && await DetailedObject.ApiObject.Server.MayShare()
+                ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async Task LoadPlaylist()
@@ -121,6 +124,18 @@ namespace WinSonic.Pages.Details
             {
                 App.Current.Download(Playlist.Songs, new SongCollection(Playlist.Playlist.Id, Playlist.Playlist.Name, IsPlaylist: true));
             }
+        }
+
+        // The API can't share a playlist itself, only songs.
+        private async void ShareButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (Playlist == null || Playlist.Songs.Count == 0)
+            {
+                App.Current.Window?.ShowNotice("There are no songs to share.", "Share");
+                return;
+            }
+            await Sharing.Share(XamlRoot, Playlist.Playlist.Server, [.. Playlist.Songs.Select(s => s.Id)], Playlist.Playlist.Name,
+                "This shares the songs that are in the playlist now. Changing the playlist later doesn't change the link.");
         }
 
         private void SongGridTable_RowDoubleTapped(object sender, RowEvent e)

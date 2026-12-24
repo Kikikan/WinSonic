@@ -27,6 +27,10 @@ namespace WinSonic.Controls
                 : Item("Add to Favourites", HeartGlyph, () => Favourite(obj, apiObj, picture)));
             menu.Items.Add(Item("Add to Playlist…", AddToPlaylistGlyph, async () => await AddToPlaylist(await songs(), page)));
             menu.Items.Add(Item("Download", DownloadGlyph, async () => Download(await songs(), obj, apiObj)));
+            if (obj is Album) // The API can't share artists.
+            {
+                menu.AddShareItem(apiObj, page);
+            }
             return menu;
         }
 

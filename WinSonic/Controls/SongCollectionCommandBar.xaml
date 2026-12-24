@@ -46,5 +46,11 @@
                 <FontIcon Glyph="&#xE896;" />
             </AppBarButton.Icon>
         </AppBarButton>
+        <AppBarButton x:Name="ShareButton" AutomationProperties.AutomationId="ShareButton" AutomationProperties.Name="Share…" Visibility="Collapsed"
+                      Click="ShareButton_Click" ToolTipService.ToolTip="Share…">
+            <AppBarButton.Icon>
+                <FontIcon Glyph="&#xE72D;" />
+            </AppBarButton.Icon>
+        </AppBarButton>
     </CommandBar>
 </UserControl>

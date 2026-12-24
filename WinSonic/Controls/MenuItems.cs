@@ -22,6 +22,10 @@ namespace WinSonic.Controls
         public const string AddToPlaylistGlyph = "\uEA37";
         public const string DownloadGlyph = "\uE896";
         public const string DeleteGlyph = "\uE74D";
+        public const string ShareGlyph = "\uE72D";
+        public const string EditGlyph = "\uE70F";
+        public const string CopyGlyph = "\uE8C8";
+        public const string BrowserGlyph = "\uE774";
         public const string RemoveGlyph = "\uE738";
     }
 }

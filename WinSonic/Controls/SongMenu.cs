@@ -28,6 +28,7 @@ namespace WinSonic.Controls
             menu.Items.Add(App.Current.Songs.IsDownloaded(song)
                 ? Item("Remove Download", DeleteGlyph, () => App.Current.Songs.Remove([song]))
                 : Item("Download", DownloadGlyph, () => App.Current.Download([song])));
+            menu.AddShareItem(song, page);
             return menu;
         }
     }

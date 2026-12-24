@@ -132,6 +132,28 @@ namespace WinSonic.Model
             }
         }
 
+        private readonly object _rolesLock = new();
+        private Task<UserRoles?>? _roles;
+
+        /// <summary>
+        /// Whether to offer sharing: false only when the server says that the user may not. A server that doesn't say, or
+        /// can't be asked, is left to refuse it itself. The answer is remembered; never throws.
+        /// </summary>
+        /// <param name="askAgain">Forget the remembered answer.</param>
+        public async Task<bool> MayShare(bool askAgain = false)
+        {
+            Task<UserRoles?> roles;
+            lock (_rolesLock)
+            {
+                if (_roles == null || (_roles.IsCompleted && (askAgain || !_roles.IsCompletedSuccessfully || _roles.Result == null)))
+                {
+                    _roles = SubsonicApiHelper.GetRoles(this);
+                }
+                roles = _roles;
+            }
+            return (await roles)?.ShareRole != false;
+        }
+
         private void InitClient()
         {
             // The trailing slash makes relative request paths keep any subpath, e.g. https://host/navidrome/rest/ping.

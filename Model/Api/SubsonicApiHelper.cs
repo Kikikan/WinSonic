@@ -584,7 +584,7 @@ namespace WinSonic.Model.Api
                 var rs = await Execute<GetInternetRadioStationsSuccessResponse>(server, "/rest/getInternetRadioStations", []);
                 return [.. (rs.InternetRadioStations?.InternetRadioStation ?? []).Select(s => new RadioStation(s, server))];
             }
-            catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.NotImplemented)
+            catch (HttpRequestException ex) when (IsMissing(ex))
             {
                 return [];
             }
@@ -596,18 +596,23 @@ namespace WinSonic.Model.Api
         /// </summary>
         public static async Task<bool> MayManageRadio(Server server)
         {
+            return (await GetRoles(server))?.AdminRole != false;
+        }
+
+        /// <summary>What the user may do; null if the server can't say.</summary>
+        internal static async Task<UserRoles?> GetRoles(Server server)
+        {
             if (server.Username.Length == 0)
             {
-                return true;
+                return null;
             }
             try
             {
-                var rs = await Execute<UserRolesResponse>(server, "/rest/getUser", [("username", server.Username)]);
-                return rs.User?.AdminRole != false;
+                return (await Execute<UserRolesResponse>(server, "/rest/getUser", [("username", server.Username)])).User;
             }
             catch (Exception ex) when (ex is SubsonicApiException or HttpRequestException or IllegalResponseException or TaskCanceledException)
             {
-                return true;
+                return null;
             }
         }
 
@@ -632,6 +637,78 @@ namespace WinSonic.Model.Api
         public static async Task DeleteRadioStation(RadioStation station)
         {
             await Execute<SubsonicSuccessResponse>(station.Server, "/rest/deleteInternetRadioStation", [("id", station.Id)]);
+        }
+
+        /// <summary>The links the user may manage; empty for a server without sharing.</summary>
+        public static async Task<List<SharedLink>> GetShares(Server server)
+        {
+            try
+            {
+                var rs = await Execute<GetSharesSuccessResponse>(server, "/rest/getShares", []);
+                return [.. (rs.Shares?.Share ?? []).Select(s => new SharedLink(s, server))];
+            }
+            catch (HttpRequestException ex) when (IsMissing(ex))
+            {
+                return [];
+            }
+        }
+
+        /// <summary>Whether the server doesn't have what was asked of it, e.g. sharing.</summary>
+        public static bool IsMissing(HttpRequestException ex) =>
+            ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.NotImplemented;
+
+        /// <summary>
+        /// Makes a public link to songs or an album. Users need the server's permission (error 50). Many songs need a
+        /// server that takes forms (formPost).
+        /// </summary>
+        /// <param name="ids">Songs in the order to share them in, or an album. The API promises no other kinds.</param>
+        /// <param name="expires">Null for never, though the server may then choose a date itself: see the result.</param>
+        /// <returns>The new link, or null if the server made one but didn't say which.</returns>
+        public static async Task<SharedLink?> CreateShare(Server server, IEnumerable<string> ids, string description, DateTimeOffset? expires)
+        {
+            List<(string, string)> parameters = [.. ids.Select(id => ("id", id))];
+            if (description.Length > 0)
+            {
+                parameters.Add(("description", description));
+            }
+            if (expires is DateTimeOffset date)
+            {
+                parameters.Add(("expires", date.ToUnixTimeMilliseconds().ToString()));
+            }
+            var rs = await Execute<CreateSharesSuccessResponse>(server, "/rest/createShare", parameters);
+            return rs.Shares?.Share?.FirstOrDefault() is Share share ? new SharedLink(share, server) : null;
+        }
+
+        /// <summary>Changes a link. Both values are always sent, as a server may reset one that is left out.</summary>
+        /// <param name="description">"" removes it.</param>
+        /// <param name="expires">Null for never.</param>
+        public static async Task UpdateShare(SharedLink link, string description, DateTimeOffset? expires)
+        {
+            await Execute<SubsonicSuccessResponse>(link.Server, "/rest/updateShare",
+                [("id", link.Id), ("description", description), ("expires", (expires?.ToUnixTimeMilliseconds() ?? 0).ToString())]);
+        }
+
+        public static async Task DeleteShare(SharedLink link)
+        {
+            await Execute<SubsonicSuccessResponse>(link.Server, "/rest/deleteShare", [("id", link.Id)]);
+        }
+
+        /// <summary>The songs a link shares. Those of a shared album are asked for, as servers may list just the album.</summary>
+        public static async Task<List<Song>> GetSongs(SharedLink link)
+        {
+            List<Song> songs = [];
+            foreach (var entry in link.Entries)
+            {
+                if (entry.IsDir)
+                {
+                    songs.AddRange(((await GetAlbum(link.Server, entry.Id)).Song ?? []).Select(s => new Song(s, link.Server)));
+                }
+                else if (entry.IsVideo != true)
+                {
+                    songs.Add(new Song(entry, link.Server));
+                }
+            }
+            return songs;
         }
 
         private static Task<T> Execute<T>(Server server, string baseUrl, List<(string, string)> parameters) where T : SubsonicSuccessResponse

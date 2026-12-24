@@ -38,7 +38,13 @@ public sealed partial class SongCollectionCommandBar : UserControl, INotifyPrope
     public SongCollectionCommandBar()
     {
         InitializeComponent();
+        Loaded += SongCollectionCommandBar_Loaded;
     }
+
+    // The API can share albums, but not artists.
+    private async void SongCollectionCommandBar_Loaded(object sender, RoutedEventArgs e) => ShareButton.Visibility =
+        FavObj is Album && ApiObj != null && await ApiObj.Server.MayShare() ? Visibility.Visible : Visibility.Collapsed;
+
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
     {
         await CheckSongs();
@@ -91,6 +97,14 @@ public sealed partial class SongCollectionCommandBar : UserControl, INotifyPrope
     {
         await CheckSongs();
         SongCollectionMenu.Download(Songs, FavObj, ApiObj);
+    }
+
+    private async void ShareButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ApiObj != null)
+        {
+            await Sharing.Share(XamlRoot, ApiObj.Server, [ApiObj.Id]);
+        }
     }
 
     private static Page GetContainingPage(DependencyObject? obj)

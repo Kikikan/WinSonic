@@ -18,6 +18,7 @@ A modern music streaming client for Windows, compatible with the Subsonic API an
 * **Offline Downloads**: Keep songs, albums and playlists on your device and play them without the server. Downloads have their own quality setting, and the server does the converting.
 * **Cache**: Songs you play stay on your device, up to a size you choose (1 GB by default), so playing them again uses no data.
 * **Internet Radio**: Play the stations your server lists, with the current track's title, and manage them.
+* **Sharing**: Create public links to songs, albums and the songs of a playlist, and manage them. Needs a server that supports sharing and lets your account use it.
 * **ReplayGain**: Evens out how loud songs are, by track, by album, or whichever fits the queue. Quiet songs are boosted without distortion. Needs a server that sends ReplayGain values. Off by default.
 * **Gapless Playback**: Experience uninterrupted listening between tracks.
 * **Media Controls**: System media transport controls, global hotkeys, and taskbar integration.
@@ -77,6 +78,7 @@ Alternatively, clone and build from source. Use Visual Studio for development.
    * Double-click on the track or right-click, then use the ▶️ button to start playback.
    * Create a music queue on the fly; insert the next song or append it to the end of the queue.
    * On the **Radio** page, double-click a station to play it. The queue is kept: stop the radio to return to it. Adding, editing and deleting stations is hidden if the server says your account is not an administrator.
+   * To share a song or an album, right-click it and choose **Share…**. The link is copied, and anyone who has it can listen, without an account. On a playlist's page, **Share Current Songs…** does this for the songs in it; the link doesn't follow later changes to the playlist. See, change and delete your links on the **Shares** page.
    * WinSonic starts with the queue you last used, paused. If another app saved a newer one on your server, it starts with that one. A queue with songs from several servers is only remembered on this device.
    * To view the **Now Playing** queue, click on the currently playing song next to the media controls.
 
