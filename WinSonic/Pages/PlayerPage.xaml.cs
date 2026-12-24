@@ -1,10 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Media.Imaging;
-using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.ComponentModel;
+using WinSonic.Controls;
 using WinSonic.Pages.Player;
 using WinSonic.Player;
 
@@ -47,7 +46,7 @@ namespace WinSonic.Pages
             // Only when it changes: a new track on a station keeps the picture.
             if (NowPlaying?.Cover != cover)
             {
-                Image.Source = NowPlaying?.Cover is Uri uri ? new BitmapImage(uri) : null;
+                Image.Source = MainWindow.Instance?.Cover; // Already loaded, so it can move here from the player bar.
             }
         }
 
@@ -63,33 +62,20 @@ namespace WinSonic.Pages
             };
             var slideNavigationTransitionEffect = currentSelectedIndex - previousSelectedIndex > 0 ? SlideNavigationTransitionEffect.FromRight : SlideNavigationTransitionEffect.FromLeft;
 
-            ContentFrame.Navigate(pageType, null, new SlideNavigationTransitionInfo() { Effect = slideNavigationTransitionEffect });
+            // The first one comes with the page.
+            ContentFrame.Navigate(pageType, null, previousSelectedIndex < 0 ? new SuppressNavigationTransitionInfo()
+                : new SlideNavigationTransitionInfo() { Effect = slideNavigationTransitionEffect });
 
             previousSelectedIndex = currentSelectedIndex;
 
         }
 
-        protected override void OnNavigatedFrom(NavigationEventArgs e)
-        {
-            base.OnNavigatedFrom(e);
+        /// <summary>The song, which moves here from the player bar or the home page's card, and back.</summary>
+        internal AlbumParts Song => new(MainWindow.SongKey, Image.Source != null ? Image : null, 0, Image.Source, SongText, SongTitleText,
+            SongSubtitleText, [Image]);
 
-            if (e.NavigationMode == NavigationMode.Back)
-            {
-                var animationService = ConnectedAnimationService.GetForCurrentView();
-                animationService.PrepareToAnimate("coverImageBackAnimation", CurrentSongPanel);
-            }
-        }
-
-        private void CurrentlyPlayingPage_Loaded(object sender, RoutedEventArgs e)
-        {
-            var animation = ConnectedAnimationService.GetForCurrentView().GetAnimation("coverImageAnimation");
-
-            if (animation != null)
-            {
-                animation.Configuration = new DirectConnectedAnimationConfiguration();
-                animation.TryStart(CurrentSongPanel);
-            }
-        }
+        /// <summary>What fades in meanwhile.</summary>
+        internal UIElement[] Rest => [HeaderText, AlbumText, Stars, RightPanel];
 
         private void Grid_SizeChanged(object sender, SizeChangedEventArgs e)
         {

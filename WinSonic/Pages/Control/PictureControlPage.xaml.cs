@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
@@ -8,7 +7,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.Foundation.Metadata;
 using WinSonic.Controls;
 using WinSonic.ViewModel;
 
@@ -28,10 +26,6 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
 
     public delegate Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase? RightTappedPictureHandler(int index, InfoWithPicture picture);
     public event RightTappedPictureHandler? RightTappedPicture;
-
-    /// <summary>Opens a clicked item, for a page that animates that itself.</summary>
-    public Action<InfoWithPicture>? OpenItem { get; set; }
-
 
     private bool canBeUpdated = true;
     private bool isLoading = false;
@@ -141,10 +135,15 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
     public bool IsAtTop => GridViewScrollViewer.VerticalOffset == 0;
 
     /// <summary>The items' parts that move to and from another page. The list has to be laid out.</summary>
-    internal AlbumsView GetView(UIElement[] rest)
+    internal AlbumsView GetView(UIElement[] rest) => GetView(Items, rest);
+
+    /// <summary>The parts of the last item that was opened, which moves to and from its own page.</summary>
+    internal AlbumsView GetOpened() => GetView(_storedObject == null ? [] : [_storedObject], []);
+
+    private AlbumsView GetView(IEnumerable<InfoWithPicture> items, UIElement[] rest)
     {
         List<AlbumParts> parts = [];
-        foreach (var item in Items)
+        foreach (var item in items)
         {
             var container = PictureGridView.ContainerFromItem(item);
             if (AlbumFlight.Find<Grid>(container, "ControlGrid") is Grid grid
@@ -162,59 +161,22 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
 
     private void GridView_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (OpenItem != null && e.ClickedItem is InfoWithPicture clicked)
+        if (e.ClickedItem is InfoWithPicture clicked)
         {
             _storedObject = clicked;
-            OpenItem(clicked);
-            return;
-        }
-
-        // Get the collection item corresponding to the clicked item.
-        if (PictureGridView.ContainerFromItem(e.ClickedItem) is GridViewItem container)
-        {
-            // Stash the clicked item for use later. We'll need it when we connect back from the detailpage.
-            _storedObject = container.Content as InfoWithPicture;
-
-
-            // Prepare the connected animation.
-            // Notice that the stored item is passed in, as well as the name of the connected element.
-            // The animation will actually start on the Detailed info page.
-            PictureGridView.PrepareConnectedAnimation("OpenPictureControlItemAnimation", _storedObject, "Image");
-        }
-
-        // Navigate to the DetailedInfoPage.
-        // Note that we suppress the default animation.
-        if (Application.Current is App app)
-        {
-            app.Window?.NavFrame.Navigate(_storedObject?.DetailsType, _storedObject, new SuppressNavigationTransitionInfo());
+            App.Current.Window?.OpenItem(clicked.DetailsType, clicked);
         }
     }
 
-    private async void Page_Loaded(object sender, RoutedEventArgs e)
+    private void Page_Loaded(object sender, RoutedEventArgs e)
     {
         if (_storedObject != null && Items.Contains(_storedObject))
         {
-            // If the connected item appears outside the viewport, scroll it into view.
+            // Coming back from the item's page.
             PictureGridView.ScrollIntoView(_storedObject, ScrollIntoViewAlignment.Default);
             PictureGridView.UpdateLayout();
-
-            // Play the second connected animation.
-            ConnectedAnimation animation = ConnectedAnimationService.GetForCurrentView().GetAnimation("ClosePictureControlItemAnimation");
-            if (animation != null)
-            {
-                // Setup the "back" configuration if the API is present.
-                if (ApiInformation.IsApiContractPresent("Windows.Foundation.UniversalApiContract", 7))
-                {
-                    animation.Configuration = new DirectConnectedAnimationConfiguration();
-                }
-
-                await PictureGridView.TryStartConnectedAnimationAsync(animation, _storedObject, "Image");
-            }
-
-            // Set focus on the list
             PictureGridView.Focus(FocusState.Programmatic);
         }
-
     }
 
     protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)

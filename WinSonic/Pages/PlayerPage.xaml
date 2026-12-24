@@ -9,15 +9,14 @@
     mc:Ignorable="d"
     xmlns:control="using:WinSonic.Pages.Control"
     xmlns:api="using:WinSonic.Model.Api"
-    xmlns:controls="using:WinSonic.Controls"
-    Loaded="CurrentlyPlayingPage_Loaded">
+    xmlns:controls="using:WinSonic.Controls">
 
     <Grid Margin="36 0 36 0">
         <Grid.RowDefinitions>
             <RowDefinition Height="auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Text="Now Playing" Style="{StaticResource HeaderTextBlockStyle}" Margin="0 40 0 36"/>
+        <TextBlock x:Name="HeaderText" Grid.Row="0" Text="Now Playing" Style="{StaticResource HeaderTextBlockStyle}" Margin="0 40 0 36"/>
         <Grid Grid.Row="1" SizeChanged="Grid_SizeChanged">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -26,13 +25,15 @@
             <StackPanel x:Name="CurrentSongPanel" Grid.Column="0" Margin="0 0 36 0">
                 <Image x:Name="Image" Stretch="Uniform" HorizontalAlignment="Center"/>
                 <StackPanel Grid.Row="1" VerticalAlignment="Top">
-                    <TextBlock Text="{x:Bind NowPlaying.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="{x:Bind NowPlaying.Album, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"/>
+                    <StackPanel x:Name="SongText" HorizontalAlignment="Center">
+                        <TextBlock x:Name="SongTitleText" Text="{x:Bind NowPlaying.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="SongSubtitleText" Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="AlbumText" Text="{x:Bind NowPlaying.Album, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"/>
                     <controls:RatingStars x:Name="Stars" HorizontalAlignment="Center" Margin="0 8 0 0"/>
                 </StackPanel>
             </StackPanel>
-            <Grid Grid.Column="1">
+            <Grid x:Name="RightPanel" Grid.Column="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="auto"/>
                     <RowDefinition Height="*"/>

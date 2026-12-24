@@ -209,9 +209,9 @@
                         <Image x:Name="CoverImage" Stretch="Uniform"/>
                     </Grid>
                     <StackPanel x:Name="SongInfoText" VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind NowPlaying.Title, Mode=OneWay}" AutomationProperties.AutomationId="NowPlayingTitle"
+                        <TextBlock x:Name="SongTitleText" Text="{x:Bind NowPlaying.Title, Mode=OneWay}" AutomationProperties.AutomationId="NowPlayingTitle"
                                    Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
+                        <TextBlock x:Name="SongSubtitleText" Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </StackPanel>
@@ -232,6 +232,9 @@
 
         <!-- The player on its way between the home page's card and the bar. -->
         <controls:PlayerFlight x:Name="Flight" Grid.RowSpan="3" Canvas.ZIndex="500"/>
+
+        <!-- The playing song on its way to and from the player page. Above the player, whose card it may come from. -->
+        <controls:AlbumFlight x:Name="SongMove" Grid.RowSpan="3" Canvas.ZIndex="510"/>
 
         <!-- Loading Overlay -->
         <Grid x:Name="LoadingOverlay"

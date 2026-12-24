@@ -13,12 +13,12 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0 40 0 16">
+        <StackPanel x:Name="HeaderPanel" Grid.Row="0" Margin="0 40 0 16">
             <TextBlock x:Name="NameTextBlock" Style="{StaticResource HeaderTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
             <TextBlock x:Name="SummaryTextBlock" Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </StackPanel>
 
-        <CommandBar Grid.Row="1" HorizontalAlignment="Left" Background="Transparent" OverflowButtonVisibility="Collapsed" DefaultLabelPosition="Bottom">
+        <CommandBar x:Name="Commands" Grid.Row="1" HorizontalAlignment="Left" Background="Transparent" OverflowButtonVisibility="Collapsed" DefaultLabelPosition="Bottom">
             <AppBarButton Click="PlayButton_Click" ToolTipService.ToolTip="Play Now" AutomationProperties.Name="Play Now">
                 <AppBarButton.Icon>
                     <FontIcon Glyph="&#xE768;" />

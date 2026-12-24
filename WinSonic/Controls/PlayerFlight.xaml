@@ -3,11 +3,13 @@
     x:Class="WinSonic.Controls.PlayerFlight"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:WinSonic.Controls"
     IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw">
 
     <Canvas x:Name="Stage" Visibility="Collapsed">
-        <!-- Has no size: it holds the drawn rectangle, and its background is the rectangle's colour in the current theme. -->
-        <Border x:Name="Rectangle" Width="0" Height="0" Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"/>
+        <!-- The background of the player that is left. -->
+        <Border x:Name="Rectangle" Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"/>
+        <controls:PlayerBar x:Name="ControlsCopy" IsCopy="True"/>
         <Grid x:Name="CoverCopy" CornerRadius="4" Background="{ThemeResource ControlFillColorSecondaryBrush}">
             <FontIcon Glyph="&#xEC4F;" FontSize="24" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
             <Image x:Name="CoverImage" Stretch="Uniform"/>

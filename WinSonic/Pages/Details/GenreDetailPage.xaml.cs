@@ -14,7 +14,7 @@ using WinSonic.ViewModels;
 namespace WinSonic.Pages.Details;
 
 /// <summary>The albums and songs of a genre.</summary>
-public sealed partial class GenreDetailPage : Page
+public sealed partial class GenreDetailPage : Page, IFlightPage
 {
     private MusicGenre? genre;
     private AlbumPager? albums;
@@ -29,6 +29,17 @@ public sealed partial class GenreDetailPage : Page
         NavigationCacheMode = NavigationCacheMode.Enabled;
         SongTable.Setup(SongGridTable, ViewModel, SongTable.Title(4), SongTable.Artist(2), SongTable.Album(3));
         SongGridTable.EmptyText = "This genre has no songs.";
+    }
+
+    /// <summary>The header, which the genre's tile turns into, or the last album that was opened.</summary>
+    AlbumsView? IFlightPage.GetView(Type other)
+    {
+        if (other == typeof(GenrePage))
+        {
+            return genre == null ? null : new(this, [new(genre, null, 0, null, HeaderPanel, NameTextBlock, SummaryTextBlock, [])],
+                [Commands, ViewSelector, AlbumsPanel, SongGridTable]);
+        }
+        return AlbumsPanel.Visibility == Visibility.Visible ? AlbumControl.GetOpened() : null;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -151,6 +162,10 @@ public sealed partial class GenreDetailPage : Page
         bool showSongs = sender.SelectedItem == SongsTab;
         AlbumsPanel.Visibility = showSongs ? Visibility.Collapsed : Visibility.Visible;
         SongGridTable.Visibility = showSongs ? Visibility.Visible : Visibility.Collapsed;
+        if (IsLoaded) // Not when another genre is opened, which starts with the albums again.
+        {
+            Motion.Enter(showSongs ? SongGridTable : AlbumsPanel, showSongs ? Motion.TabOffset : -Motion.TabOffset);
+        }
         if (showSongs)
         {
             await ShowSongs();

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -20,7 +21,7 @@ namespace WinSonic.Pages
     /// <summary>
     /// An empty page that can be used on its own or navigated to within a Frame.
     /// </summary>
-    public sealed partial class ArtistsPage : Page
+    public sealed partial class ArtistsPage : Page, IFlightPage
     {
         private readonly RoamingSettings roamingSettings = ((App)Application.Current).RoamingSettings;
         private readonly MainWindow? mainWindow = ((App)Application.Current).Window;
@@ -36,6 +37,8 @@ namespace WinSonic.Pages
                 app.RoamingSettings.ServerSettings.ServerChanged += ServerSettings_ServerChanged;
             }
         }
+
+        AlbumsView? IFlightPage.GetView(Type other) => ArtistControl.GetOpened();
 
         private async void ServerSettings_ServerChanged(Model.Server server, Model.Settings.ServerSettingGroup.ServerOperation operation)
         {

@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
@@ -23,7 +22,7 @@ namespace WinSonic.Pages
     /// <summary>
     /// An empty page that can be used on its own or navigated to within a Frame.
     /// </summary>
-    public sealed partial class AlbumDetailPage : Page, INotifyPropertyChanged
+    public sealed partial class AlbumDetailPage : Page, INotifyPropertyChanged, IFlightPage
     {
         public event PropertyChangedEventHandler? PropertyChanged;
         private void OnPropertyChanged(string propertyName) =>
@@ -33,7 +32,6 @@ namespace WinSonic.Pages
         {
             PlayBehavior = App.Current.RoamingSettings.BehaviorSettings.AlbumDoubleClickBehavior,
         };
-        private bool shouldAnimate = false;
 
         public AlbumDetailPage()
         {
@@ -43,7 +41,7 @@ namespace WinSonic.Pages
         }
 
         /// <summary>The album's parts that move to and from the page it was opened from.</summary>
-        internal AlbumsView? GetAlbum() => DetailedObject == null ? null : new(this,
+        AlbumsView? IFlightPage.GetView(Type other) => DetailedObject == null ? null : new(this,
             new AlbumParts[] { new(DetailedObject.ApiObject, detailedImage, 0, DetailedObject.ListImage, namePanel, titleTextBlock, artistTextBlock, [detailedImage]) },
             [Stars, NoteTextBlock, moreInfoPanel]);
 
@@ -55,21 +53,6 @@ namespace WinSonic.Pages
             if (e.Parameter is InfoWithPicture info)
             {
                 DetailedObject = info;
-
-                ConnectedAnimation imageAnimation = ConnectedAnimationService.GetForCurrentView().GetAnimation("OpenPictureControlItemAnimation");
-                if (imageAnimation != null)
-                {
-                    // Connected animation + coordinated animation
-                    imageAnimation.TryStart(detailedImage, new List<UIElement> { coordinatedPanel });
-
-                    ConnectedAnimation backImageAnimation = ConnectedAnimationService.GetForCurrentView().GetAnimation("ArtistToAlbumAnimation");
-                    if (backImageAnimation != null && DetailedObject?.BackIconUri != null)
-                    {
-                        backImageAnimation.TryStart(backImage);
-                    }
-                    shouldAnimate = true;
-
-                }
             }
             else if (e.Parameter is Album album)
             {
@@ -83,21 +66,6 @@ namespace WinSonic.Pages
                 CommandBar.FavObj = albumObj;
                 CommandBar.IsFavourite = albumObj.IsFavourite;
                 Stars.Item = albumObj;
-            }
-        }
-
-        // Create connected animation back to collection page.
-        protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
-        {
-            base.OnNavigatingFrom(e);
-
-            if (e.NavigationMode == NavigationMode.Back && shouldAnimate)
-            {
-                ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("ClosePictureControlItemAnimation", detailedImage);
-                if (e.SourcePageType == typeof(ArtistDetailPage))
-                {
-                    ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("BackFromAlbumArtistAnimation", backImage);
-                }
             }
         }
 

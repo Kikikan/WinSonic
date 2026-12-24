@@ -15,19 +15,29 @@ using WinSonic.Model.Api;
 
 namespace WinSonic.Controls
 {
-    /// <summary>An album on a page, as far as it moves to another page.</summary>
-    /// <param name="Cover">Shows the image as large as fits into a square.</param>
-    /// <param name="Info">Contains <paramref name="Title"/> and <paramref name="Artist"/>. Null if only the cover is shown.</param>
+    /// <summary>An album, or something else with a page of its own, as far as it moves to another page.</summary>
+    /// <param name="Album">What it is, to find it on the other page.</param>
+    /// <param name="Cover">Shows the image as large as fits into a square. Null if there is none, as for a genre.</param>
+    /// <param name="Info">Contains <paramref name="Title"/> and <paramref name="Artist"/>, or is the title. Null if only the
+    /// cover is shown.</param>
     /// <param name="Hidden">What to hide besides the texts while copies of the album are on their way here.</param>
     /// <param name="Tile">All of the album, to move it as a whole. Nothing between it and the viewport may cut it off.</param>
-    internal sealed record AlbumParts(ApiObject Album, FrameworkElement Cover, double CornerRadius, ImageSource? Image,
+    /// <param name="Card">What the texts lie on. It turns into the place of the texts on the other page.</param>
+    internal sealed record AlbumParts(object Album, FrameworkElement? Cover, double CornerRadius, ImageSource? Image,
         FrameworkElement? Info, TextBlock? Title, TextBlock? Artist, UIElement[] Hidden,
-        FrameworkElement? Tile = null);
+        FrameworkElement? Tile = null, Grid? Card = null);
 
     /// <summary>The albums of a list on a page.</summary>
     /// <param name="Viewport">The part of the page they can be seen in.</param>
     /// <param name="Rest">What fades in while albums arrive.</param>
     internal sealed record AlbumsView(FrameworkElement Viewport, IReadOnlyList<AlbumParts> Albums, UIElement[] Rest);
+
+    /// <summary>A page with something that moves to and from other pages.</summary>
+    internal interface IFlightPage
+    {
+        /// <param name="other">The page that is about to be opened, or was open before.</param>
+        AlbumsView? GetView(Type other);
+    }
 
     /// <summary>What happens to the albums that only one of two pages shows.</summary>
     internal enum OtherAlbums
@@ -42,16 +52,31 @@ namespace WinSonic.Controls
     }
 
     /// <summary>
-    /// Moves the covers, titles and artists of albums between the home page, the full lists and the album's own page. Like
+    /// Moves the covers, titles and artists of albums between the home page, the full lists and the album's own page, and
+    /// likewise artists, genres, playlists and the playing song. Like
     /// <see cref="PlayerFlight"/>, it moves copies over the whole window and is only decoration: the page is in its final
     /// state before it starts, and <see cref="Stop"/> shows it at any moment.
     /// </summary>
     public sealed partial class AlbumFlight : UserControl
     {
-        /// <param name="Info">Null if there are no texts.</param>
-        internal sealed record Place(AlbumParts Parts, Rect Cover, Rect? Info);
+        /// <param name="Cover">Null if there is none, like <paramref name="Info"/> and <paramref name="Card"/>.</param>
+        internal sealed record Place(AlbumParts Parts, Rect? Cover, Rect? Info, Rect? Card)
+        {
+            public Rect Bounds
+            {
+                get
+                {
+                    var bounds = Cover ?? Info!.Value;
+                    if (Info is Rect info)
+                    {
+                        bounds.Union(info);
+                    }
+                    return bounds;
+                }
+            }
+        }
         /// <summary>Where the visible albums of a page are.</summary>
-        internal sealed record Places(Rect Viewport, Dictionary<(Model.Server, string), Place> Albums);
+        internal sealed record Places(Rect Viewport, Dictionary<object, Place> Albums);
 
         private readonly Canvas stage = new() { Visibility = Visibility.Collapsed };
         // Ends an animation whose end isn't reported, as when the window is hidden meanwhile.
@@ -83,17 +108,19 @@ namespace WinSonic.Controls
             {
                 return null;
             }
-            Dictionary<(Model.Server, string), Place> albums = [];
+            Dictionary<object, Place> albums = [];
             foreach (var album in view.Albums)
             {
-                if (GetPlace(album.Cover) is not Rect cover)
+                var cover = GetPlace(album.Cover);
+                var info = GetTextPlace(album.Info);
+                if (cover == null && (album.Cover != null || info == null))
                 {
                     continue; // Such as an image that isn't loaded yet.
                 }
-                var info = GetPlace(album.Info);
-                if (Math.Max(cover.Bottom, info?.Bottom ?? 0) > viewport.Top && Math.Min(cover.Top, info?.Top ?? cover.Top) < viewport.Bottom)
+                var place = new Place(album, cover is Rect image ? Square(image) : null, info, GetPlace(album.Card));
+                if (place.Bounds.Bottom > viewport.Top && place.Bounds.Top < viewport.Bottom)
                 {
-                    albums.TryAdd(Key(album), new(album, Square(cover), info));
+                    albums.TryAdd(Key(album), place);
                 }
             }
             return albums.Count > 0 ? new(viewport, albums) : null;
@@ -110,7 +137,15 @@ namespace WinSonic.Controls
             ? element.TransformToVisual(this).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight))
             : null;
 
-        private static (Model.Server, string) Key(AlbumParts album) => (album.Album.Server, album.Album.Id);
+        /// <summary>Without the padding, which the copies don't have.</summary>
+        private Rect? GetTextPlace(FrameworkElement? element) => GetPlace(element) is not Rect place ? null
+            : element is not TextBlock { Padding: var padding } ? place
+            : new(place.X + padding.Left, place.Y + padding.Top, Math.Max(0, place.Width - padding.Left - padding.Right),
+                Math.Max(0, place.Height - padding.Top - padding.Bottom));
+
+        // With the type, because on some servers an artist and an album can have the same id.
+        private static object Key(AlbumParts album) =>
+            album.Album is ApiObject item ? (item.GetType(), item.Server, item.Id) : album.Album;
 
         /// <summary>Moves the albums that both pages show, and lets the others enter or leave. Call it once the new page is laid out.</summary>
         /// <returns>False if there was nothing to move, for example because the new page doesn't have its albums yet.</returns>
@@ -234,7 +269,7 @@ namespace WinSonic.Controls
             if (leaving.Count > 0)
             {
                 double bottom = Math.Max(start.Viewport.Bottom, end.Viewport.Bottom);
-                var below = new Vector3(0, (float)(bottom - leaving.Min(p => p.Cover.Top)), 0);
+                var below = new Vector3(0, (float)(bottom - leaving.Min(p => p.Bounds.Top)), 0);
                 foreach (var place in leaving)
                 {
                     AddLeaving(place, below);
@@ -245,18 +280,31 @@ namespace WinSonic.Controls
             {
                 Place first = start.Albums[Key(album)], last = end.Albums[Key(album)];
 
-                // Drawn at the larger size, so that it is only ever scaled down.
-                double side = Math.Max(first.Cover.Width, last.Cover.Width);
-                var cover = new Grid { Width = side, Height = side, CornerRadius = new(album.CornerRadius * side / last.Cover.Width) };
-                cover.Children.Add(new Image { Source = album.Image, Stretch = Stretch.Uniform });
-                stage.Children.Add(cover);
-                var visual = Motion.Movable(cover);
-                visual.StartAnimation("Translation", Move(Position(first.Cover), Position(last.Cover)));
-                visual.StartAnimation("Scale", Move(Uniform(first.Cover.Width / side), Uniform(last.Cover.Width / side)));
-
+                if ((first.Parts.Card ?? album.Card) is Grid card)
+                {
+                    AddCard(card, first.Card ?? first.Bounds, last.Card ?? last.Bounds, appears: album.Card != null);
+                }
+                if (first.Cover is Rect firstCover && last.Cover is Rect lastCover)
+                {
+                    // Drawn at the larger size, so that it is only ever scaled down.
+                    double side = Math.Max(firstCover.Width, lastCover.Width);
+                    var cover = new Grid { Width = side, Height = side, CornerRadius = new(album.CornerRadius * side / lastCover.Width) };
+                    cover.Children.Add(new Image { Source = album.Image, Stretch = Stretch.Uniform });
+                    stage.Children.Add(cover);
+                    var visual = Motion.Movable(cover);
+                    visual.StartAnimation("Translation", Move(Position(firstCover), Position(lastCover)));
+                    visual.StartAnimation("Scale", Move(Uniform(firstCover.Width / side), Uniform(lastCover.Width / side)));
+                }
                 foreach (var element in album.Hidden)
                 {
-                    Hide(element);
+                    if (first.Cover == null && last.Cover != null)
+                    {
+                        FadeIn(element);
+                    }
+                    else
+                    {
+                        Hide(element);
+                    }
                 }
                 if (first.Info is Rect firstInfo && last.Info is Rect lastInfo)
                 {
@@ -298,15 +346,14 @@ namespace WinSonic.Controls
 
             void AddLeaving(Place place, Vector3 below)
             {
-                var bounds = place.Cover;
-                if (place.Info is Rect texts)
-                {
-                    bounds.Union(texts);
-                }
+                var bounds = place.Bounds;
                 var tile = new Canvas { Width = bounds.Width, Height = bounds.Height };
-                var cover = new Grid { Width = place.Cover.Width, Height = place.Cover.Height, CornerRadius = new(place.Parts.CornerRadius) };
-                cover.Children.Add(new Image { Source = place.Parts.Image, Stretch = Stretch.Uniform });
-                Add(cover, place.Cover);
+                if (place.Cover is Rect image)
+                {
+                    var cover = new Grid { Width = image.Width, Height = image.Height, CornerRadius = new(place.Parts.CornerRadius) };
+                    cover.Children.Add(new Image { Source = place.Parts.Image, Stretch = Stretch.Uniform });
+                    Add(cover, image);
+                }
                 if (place.Info is Rect info)
                 {
                     Add(CopyInfo(place.Parts, info.Width), info);
@@ -328,6 +375,38 @@ namespace WinSonic.Controls
                     Canvas.SetLeft(element, rect.X - bounds.X);
                     Canvas.SetTop(element, rect.Y - bounds.Y);
                     tile.Children.Add(element);
+                }
+            }
+
+            void AddCard(Grid card, Rect from, Rect to, bool appears)
+            {
+                // Composition's own shape, as in PlayerFlight: scaling a copy would distort its corners.
+                var shape = compositor.CreateRoundedRectangleGeometry();
+                shape.CornerRadius = new((float)card.CornerRadius.TopLeft);
+                var sprite = compositor.CreateSpriteShape(shape);
+                sprite.FillBrush = Brush(card.Background);
+                sprite.StrokeBrush = Brush(card.BorderBrush);
+                sprite.StrokeThickness = (float)card.BorderThickness.Left;
+                var visual = compositor.CreateShapeVisual();
+                visual.Size = new((float)ActualWidth, (float)ActualHeight);
+                visual.Shapes.Add(sprite);
+                var host = new Border();
+                stage.Children.Add(host);
+                ElementCompositionPreview.SetElementChildVisual(host, visual);
+                shape.StartAnimation("Offset", Move2(new((float)from.X, (float)from.Y), new((float)to.X, (float)to.Y)));
+                shape.StartAnimation("Size", Move2(new((float)from.Width, (float)from.Height), new((float)to.Width, (float)to.Height)));
+                visual.StartAnimation("Opacity", appears ? Change(0, 1) : Change(1, 0));
+
+                CompositionBrush? Brush(Microsoft.UI.Xaml.Media.Brush? brush) =>
+                    brush is SolidColorBrush solid ? compositor.CreateColorBrush(solid.Color) : null;
+
+                Vector2KeyFrameAnimation Move2(Vector2 first, Vector2 last)
+                {
+                    var animation = compositor.CreateVector2KeyFrameAnimation();
+                    animation.InsertKeyFrame(0, first);
+                    animation.InsertKeyFrame(1, last, easing);
+                    animation.Duration = Motion.Duration;
+                    return animation;
                 }
             }
 
@@ -384,7 +463,10 @@ namespace WinSonic.Controls
             // Rounded up: a fraction of a pixel too little would shorten a title that fits.
             var info = new StackPanel { Width = Math.Ceiling(width) + 1 };
             info.Children.Add(Copy(parts.Title!));
-            info.Children.Add(Copy(parts.Artist!));
+            if (parts.Artist != null)
+            {
+                info.Children.Add(Copy(parts.Artist));
+            }
             return info;
         }
 
@@ -403,6 +485,9 @@ namespace WinSonic.Controls
                 LineStackingStrategy = text.LineStackingStrategy,
                 TextLineBounds = text.TextLineBounds,
                 TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = text.TextWrapping,
+                TextAlignment = text.TextAlignment,
+                HorizontalAlignment = text.HorizontalAlignment,
             };
             AutomationProperties.SetAccessibilityView(copy, AccessibilityView.Raw);
             return copy;

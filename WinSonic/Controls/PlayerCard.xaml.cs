@@ -20,10 +20,11 @@ namespace WinSonic.Controls
         }
 
         /// <summary>The parts that turn into the bar's.</summary>
-        internal PlayerParts Parts => new(Outline, Outline.CornerRadius.TopLeft, CoverBox, InfoText, [HeadingText, PlaceText, EmptyText, Controls]);
+        internal PlayerParts Parts => new(Outline, Outline.CornerRadius.TopLeft, CoverBox, InfoText, Controls, [HeadingText, PlaceText, EmptyText]);
 
-        /// <summary>Where the cover is, for the animation to and from the player page.</summary>
-        internal UIElement Cover => CoverBox;
+        /// <summary>The song, which moves to and from the player page.</summary>
+        internal AlbumParts Song => new(MainWindow.SongKey, CoverImage.Source != null ? CoverBox : null, CoverBox.CornerRadius.TopLeft,
+            CoverImage.Source, InfoText, TitleText, SubtitleText, [CoverBox]);
 
         /// <summary>
         /// Fits the card beside other panels, or, if not <paramref name="beside"/>, above them, where it is lower to
@@ -102,6 +103,6 @@ namespace WinSonic.Controls
             LoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void SongInfoButton_Click(object sender, RoutedEventArgs e) => MainWindow.Instance?.OpenPlayerPage(CoverBox);
+        private void SongInfoButton_Click(object sender, RoutedEventArgs e) => MainWindow.Instance?.OpenPlayerPage();
     }
 }

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using System;
 using System.Collections.Generic;
+using WinSonic.Pages.Settings;
 using WinSonic.Pages.Settings.Behavior;
 using WinSonic.Pages.Settings.Servers;
 
@@ -19,6 +20,9 @@ namespace WinSonic.Pages
         public SettingsPage()
         {
             InitializeComponent();
+            // Without this, there would be only the tabs until one is chosen.
+            SettingsNavigationView.SelectedItem = SettingsNavigationView.MenuItems[0];
+            ContentFrame.Navigate(typeof(BehaviorSettingsPage), ContentFrame, new SuppressNavigationTransitionInfo());
         }
 
         private void NavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)

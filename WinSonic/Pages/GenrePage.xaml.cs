@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
@@ -17,7 +16,7 @@ using static WinSonic.Model.Settings.GenreSettingGroup;
 namespace WinSonic.Pages
 {
     /// <summary>The genres of the music on the active servers.</summary>
-    public sealed partial class GenrePage : Page
+    public sealed partial class GenrePage : Page, IFlightPage
     {
         private readonly RoamingSettings roamingSettings = App.Current.RoamingSettings;
         public GenreListViewModel ViewModel { get; } = new();
@@ -25,6 +24,7 @@ namespace WinSonic.Pages
         // Counts refreshes, so that an older one that answers late is dropped.
         private int refreshes;
         private Action? messageAction;
+        private object? opened;
 
         public GenrePage()
         {
@@ -131,8 +131,18 @@ namespace WinSonic.Pages
 
         private void GenreGridView_ItemClick(object sender, ItemClickEventArgs e)
         {
-            App.Current.Window?.NavFrame.Navigate(typeof(GenreDetailPage), e.ClickedItem, new DrillInNavigationTransitionInfo());
+            opened = e.ClickedItem;
+            App.Current.Window?.OpenItem(typeof(GenreDetailPage), opened);
         }
+
+        /// <summary>The tile of the last genre that was opened, which turns into the header of the genre's page.</summary>
+        AlbumsView? IFlightPage.GetView(Type other) => opened != null
+            && AlbumFlight.Find<Grid>(GenreGridView.ContainerFromItem(opened), "Tile") is Grid tile
+            && AlbumFlight.Find<StackPanel>(tile, "Info") is StackPanel info
+            && AlbumFlight.Find<TextBlock>(info, "NameText") is TextBlock name
+            && AlbumFlight.Find<TextBlock>(info, "SummaryText") is TextBlock summary
+                ? new(GenreGridView, [new(opened, null, 0, null, info, name, summary, [tile], Card: tile)], [HeaderText]) // Where the genre's name comes from.
+                : null;
 
         private void Tile_RightTapped(object sender, RightTappedRoutedEventArgs e)
         {

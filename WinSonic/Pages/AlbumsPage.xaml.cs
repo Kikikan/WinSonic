@@ -19,7 +19,7 @@ namespace WinSonic.Pages
     /// <summary>
     /// An empty page that can be used on its own or navigated to within a Frame.
     /// </summary>
-    public sealed partial class AlbumsPage : Page
+    public sealed partial class AlbumsPage : Page, IFlightPage
     {
         private readonly RoamingSettings roamingSettings = ((App)Application.Current).RoamingSettings;
         private readonly MainWindow? mainWindow = ((App)Application.Current).Window;
@@ -40,6 +40,8 @@ namespace WinSonic.Pages
                 app.RoamingSettings.ServerSettings.ServerChanged += ServerSettings_ServerChanged;
             }
         }
+
+        AlbumsView? IFlightPage.GetView(Type other) => AlbumControl.GetOpened();
 
         private async Task<bool> Update()
         {

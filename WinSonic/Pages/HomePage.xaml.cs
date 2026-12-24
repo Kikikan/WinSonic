@@ -45,7 +45,7 @@ namespace WinSonic.Pages
                 panel.AlbumClick += (_, album) =>
                 {
                     openedPanel = panel;
-                    App.Current.Window?.OpenAlbum(album);
+                    App.Current.Window?.OpenItem(album.DetailsType, album);
                 };
             }
             ShowDecades();

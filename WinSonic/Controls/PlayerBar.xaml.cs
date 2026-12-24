@@ -1,10 +1,12 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using System;
+using System.Collections.Generic;
 using Windows.Media.Playback;
 using WinSonic.Model.Api;
 using WinSonic.Player;
@@ -78,8 +80,66 @@ namespace WinSonic.Controls
             }
         }
 
+        private bool isCopy;
+
+        /// <summary>
+        /// Only a picture of the controls, for <see cref="PlayerFlight"/>: it can't be reached, and shows the player's
+        /// state as of the last <see cref="Refresh"/>.
+        /// </summary>
+        public bool IsCopy
+        {
+            get => isCopy;
+            set
+            {
+                isCopy = value;
+                foreach (var control in (Control[])[ShuffleButton, PreviousButton, PlayPauseButton, NextButton, RepeatButton, StopRadioButton,
+                    SeekSlider, FavouriteButton, MuteButton, VolumeSlider])
+                {
+                    control.IsTabStop = !value;
+                }
+                foreach (var element in (FrameworkElement[])[ShuffleButton, PreviousButton, PlayPauseButton, NextButton, RepeatButton,
+                    StopRadioButton, ElapsedText, SeekSlider, DurationText, FavouriteButton, MuteButton, VolumeSlider])
+                {
+                    AutomationProperties.SetAccessibilityView(element, value ? AccessibilityView.Raw : AccessibilityView.Content);
+                }
+            }
+        }
+
+        /// <summary>Shows the player's current state. Only a copy needs it, as others follow the player.</summary>
+        internal void Refresh() => UpdateAll();
+
+        /// <summary>
+        /// The visible buttons and times, and the parts of the sliders, by a name that is the same in every player bar.
+        /// </summary>
+        internal IEnumerable<(string Name, FrameworkElement Part)> GetParts()
+        {
+            foreach (var element in (FrameworkElement[])[ShuffleButton, PreviousButton, PlayPauseButton, NextButton, RepeatButton,
+                StopRadioButton, ElapsedText, DurationText, FavouriteButton, MuteButton])
+            {
+                if (element.Visibility == Visibility.Visible)
+                {
+                    yield return (element.Name, element);
+                }
+            }
+            foreach (var slider in (Slider[])[SeekSlider, VolumeSlider])
+            {
+                // The names are from the slider's template.
+                foreach (string name in (string[])["HorizontalTrackRect", "HorizontalDecreaseRect", "HorizontalThumb"])
+                {
+                    if (AlbumFlight.Find<FrameworkElement>(slider, name) is FrameworkElement part)
+                    {
+                        yield return ($"{slider.Name}.{name}", part);
+                    }
+                }
+            }
+        }
+
         private void PlayerBar_Loaded(object sender, RoutedEventArgs e)
         {
+            if (IsCopy)
+            {
+                return;
+            }
             // Unsubscribe first: Loaded can come twice without Unloaded in between.
             Unsubscribe();
             player.IsPlayingChanged += Player_IsPlayingChanged;
@@ -149,10 +209,10 @@ namespace WinSonic.Controls
             ShuffleButton.IsEnabled = hasQueue && !radio;
             RepeatButton.IsEnabled = !radio;
             StopRadioButton.Visibility = radio ? Visibility.Visible : Visibility.Collapsed;
-            if (Stacked)
+            if (!Compact)
             {
-                // There is no room for both, and nothing to shuffle on the radio.
-                ShuffleButton.Visibility = radio ? Visibility.Collapsed : Visibility.Visible;
+                // Stacked, there is no room for both, and nothing to shuffle on the radio.
+                ShuffleButton.Visibility = Stacked && radio ? Visibility.Collapsed : Visibility.Visible;
             }
             SeekSlider.IsEnabled = player.CurrentSong != null;
         }

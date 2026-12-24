@@ -21,7 +21,7 @@ namespace WinSonic.Pages.Details
     /// <summary>
     /// An empty page that can be used on its own or navigated to within a Frame.
     /// </summary>
-    public sealed partial class PlaylistDetailPage : Page, INotifyPropertyChanged
+    public sealed partial class PlaylistDetailPage : Page, INotifyPropertyChanged, IFlightPage
     {
         public event PropertyChangedEventHandler? PropertyChanged;
         private void OnPropertyChanged(string propertyName) =>
@@ -49,6 +49,10 @@ namespace WinSonic.Pages.Details
                 SongTable.Album(3));
             SongGridTable.EmptyText = "This playlist is empty. Add songs with \u201cAdd to Playlist\u201d in a song's menu.";
         }
+
+        /// <summary>The name, which moves here from the list of playlists.</summary>
+        AlbumsView? IFlightPage.GetView(Type other) => DetailedObject == null ? null : new(this,
+            [new(DetailedObject.ApiObject, null, 0, null, TitleText, TitleText, null, [])], [OwnerText, NoteTextBlock, moreInfoPanel]);
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {

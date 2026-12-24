@@ -1,11 +1,11 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using WinSonic.Controls;
 using WinSonic.Model;
 using WinSonic.Model.Api;
 using WinSonic.Pages.Control;
@@ -21,12 +21,13 @@ namespace WinSonic.Pages
     /// <summary>
     /// An empty page that can be used on its own or navigated to within a Frame.
     /// </summary>
-    public sealed partial class PlaylistPage : Page
+    public sealed partial class PlaylistPage : Page, IFlightPage
     {
         private readonly RoamingSettings roamingSettings = ((App)Application.Current).RoamingSettings;
         private bool initialized = false;
-        private readonly List<Playlist> playlists = [];
-        private readonly Dictionary<Playlist, Server> playlistServerMap = [];
+        private List<Playlist> playlists = [];
+        private Dictionary<Playlist, Server> playlistServerMap = [];
+        private ApiObject? opened;
         public PlaylistPage()
         {
             InitializeComponent();
@@ -51,7 +52,7 @@ namespace WinSonic.Pages
             base.OnNavigatedTo(e);
             if (e.NavigationMode == NavigationMode.Back)
             {
-                await Refresh(); // A playlist may have been edited or deleted.
+                await Refresh(keepRows: true); // A playlist may have been edited or deleted.
             }
         }
 
@@ -60,10 +61,18 @@ namespace WinSonic.Pages
             if (Application.Current is App app)
             {
                 var selected = (Playlist)e.Item;
-                InfoWithPicture playlistInfo = new(new ApiObject(selected.Id, playlistServerMap[selected]), null, selected.Name, selected.Owner ?? "", false, typeof(AlbumDetailPage), selected.Name[..1]);
-                app.Window?.NavFrame.Navigate(typeof(PlaylistDetailPage), playlistInfo, new DrillInNavigationTransitionInfo());
+                opened = new ApiObject(selected.Id, playlistServerMap[selected]);
+                InfoWithPicture playlistInfo = new(opened, null, selected.Name, selected.Owner ?? "", false, typeof(AlbumDetailPage), selected.Name[..1]);
+                app.Window?.OpenItem(typeof(PlaylistDetailPage), playlistInfo);
             }
         }
+
+        /// <summary>The name of the last playlist that was opened, which moves to and from the playlist's page.</summary>
+        AlbumsView? IFlightPage.GetView(Type other) =>
+            playlists.Find(p => p.Id == opened?.Id && playlistServerMap[p] == opened?.Server) is Playlist playlist
+            && PlaylistGridTable.GetCell(playlist, 0) is TextBlock name
+                ? new(PlaylistGridTable, [new(opened!, null, 0, null, name, name, null, [])], [HeaderText]) // Where the name comes from.
+                : null;
 
         private async void Page_Loaded(object sender, RoutedEventArgs e)
         {
@@ -79,7 +88,8 @@ namespace WinSonic.Pages
             await Refresh();
         }
         
-        private async Task Refresh()
+        /// <param name="keepRows">Shows the old rows until the new ones are there.</param>
+        private async Task Refresh(bool keepRows = false)
         {
             RefreshButton.IsEnabled = false;
             try
@@ -91,9 +101,14 @@ namespace WinSonic.Pages
                     PlaylistGridTable.ShowMessage("No server is set up yet.", "Add a server", () => App.Current.Window?.OpenSettings());
                     return;
                 }
-                PlaylistGridTable.ShowLoading();
-                await InitializeCollections();
-                RefreshGridTable();
+                if (!keepRows)
+                {
+                    PlaylistGridTable.ShowLoading();
+                }
+                if (await InitializeCollections() || !keepRows)
+                {
+                    RefreshGridTable();
+                }
                 PlaylistGridTable.ClearMessage();
             }
             catch (Exception ex)
@@ -106,18 +121,29 @@ namespace WinSonic.Pages
             }
         }
 
-        private async Task InitializeCollections()
+        /// <summary>Loads the playlists; returns whether they are different from before.</summary>
+        private async Task<bool> InitializeCollections()
         {
-            playlistServerMap.Clear();
-            playlists.Clear();
+            List<Playlist> loaded = [];
+            Dictionary<Playlist, Server> servers = [];
             foreach (var server in roamingSettings.ServerSettings.ActiveServers)
             {
                 foreach (var playlist in await SubsonicApiHelper.GetPlaylists(server))
                 {
-                    playlists.Add(playlist);
-                    playlistServerMap.Add(playlist, server);
+                    loaded.Add(playlist);
+                    servers.Add(playlist, server);
                 }
             }
+            if (loaded.Select(p => Shown(p, servers)).SequenceEqual(playlists.Select(p => Shown(p, playlistServerMap))))
+            {
+                return false;
+            }
+            playlists = loaded;
+            playlistServerMap = servers;
+            return true;
+
+            static object Shown(Playlist p, Dictionary<Playlist, Server> servers) =>
+                (servers[p], p.Id, p.Name, p.Comment, p.Owner, p.SongCount);
         }
 
         private void RefreshGridTable()

@@ -20,7 +20,7 @@ namespace WinSonic.Pages;
 public sealed record AlbumListRequest(AlbumListType List, IReadOnlyList<InfoWithPicture> First);
 
 /// <summary>All of an album list that the home page shows the start of. The parameter is an <see cref="AlbumListRequest"/>.</summary>
-public sealed partial class AlbumListPage : Page
+public sealed partial class AlbumListPage : Page, IFlightPage
 {
     private AlbumPager? albums;
     private PictureControlPage albumControl = new();
@@ -28,7 +28,9 @@ public sealed partial class AlbumListPage : Page
     internal AlbumListType List { get; private set; }
 
     /// <summary>The albums' parts that move to and from the home page or an album's own.</summary>
-    internal AlbumsView GetAlbums() => albumControl.GetView([TitleTextBlock]);
+    internal AlbumsView GetView() => albumControl.GetView([TitleTextBlock]);
+
+    AlbumsView? IFlightPage.GetView(Type other) => GetView();
 
     public AlbumListPage()
     {
@@ -65,7 +67,6 @@ public sealed partial class AlbumListPage : Page
         // A new one, because the old one is still scrolled to where the last list was left.
         albumControl = new PictureControlPage();
         albumControl.DisableItemTransitions();
-        albumControl.OpenItem = picture => App.Current.Window?.OpenAlbum(picture);
         albumControl.RightTappedPicture += AlbumControl_RightTappedPicture;
         foreach (var picture in first)
         {

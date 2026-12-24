@@ -26,7 +26,6 @@ namespace WinSonic.ViewModel
         public bool IsFavourite { get => _isFavourite; set { _isFavourite = value; OnPropertyChanged(nameof(IsFavourite)); } }
         public Type DetailsType { get; set; }
         public string Key { get; set; }
-        public Uri? BackIconUri { get; set; }
         public InfoWithPicture(ApiObject apiObject, Uri? iconUri, string title, string subtitle, bool isFavourite, Type detailsType, string key)
         {
             ApiObject = apiObject;
@@ -37,11 +36,6 @@ namespace WinSonic.ViewModel
             DetailsType = detailsType;
             Key = key;
         }
-        public InfoWithPicture(ApiObject apiObject, Uri iconUri, string title, string subtitle, bool isFavourite, Type detailsType, string key, Uri? backIconUri) : this(apiObject, iconUri, title, subtitle, isFavourite, detailsType, key)
-        {
-            BackIconUri = backIconUri;
-        }
-
         /// <summary>A picture in the largest size that pages show it in, which is on the album's page.</summary>
         public static ImageSource? CreateImage(Uri? uri) => uri == null ? null
             : new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = 300, UriSource = uri };

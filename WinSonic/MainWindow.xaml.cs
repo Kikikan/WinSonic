@@ -221,7 +221,7 @@ namespace WinSonic
         {
             // The player page shows the cover and the title itself.
             bool hasInfo = SongInfoStackPanel.Visibility == Visibility.Visible;
-            return new(PlayerBarHost, 0, hasInfo ? CoverBox : null, hasInfo ? SongInfoText : null, [PlayerControls]);
+            return new(PlayerBarHost, 0, hasInfo ? CoverBox : null, hasInfo ? SongInfoText : null, PlayerControls, []);
         }
 
         private async void Grid_Loaded(object sender, RoutedEventArgs e)
@@ -269,11 +269,31 @@ namespace WinSonic
 
             if (navPageType is not null && !Type.Equals(preNavPageType, navPageType))
             {
-                if (navPageType == typeof(HomePage))
-                {
-                    transitionInfo = new SuppressNavigationTransitionInfo(); // The player moves there, so the page has to stand still.
-                }
-                Navigate(navPageType, () => ContentFrame.Navigate(navPageType, null, transitionInfo));
+                OpenPage(navPageType, null, transitionInfo);
+            }
+        }
+
+        /// <param name="transition">Not used to and from the home page: the player moves then, so the page has to stand still.
+        /// Windows' transitions would also keep the home page for a moment, and its card beside the player that leaves it.</param>
+        private void OpenPage(Type page, object? parameter, NavigationTransitionInfo transition)
+        {
+            bool leavesHome = ContentFrame.Content is HomePage;
+            if (leavesHome || page == typeof(HomePage))
+            {
+                transition = new SuppressNavigationTransitionInfo();
+            }
+            Navigate(page, () => ContentFrame.Navigate(page, parameter, transition));
+            if (leavesHome && ContentFrame.Content is not HomePage)
+            {
+                FadeInPage();
+            }
+        }
+
+        private void FadeInPage()
+        {
+            if (ContentFrame.Content is Page { Content: UIElement content })
+            {
+                Motion.Enter(content);
             }
         }
 
@@ -308,40 +328,56 @@ namespace WinSonic
             }
             else
             {
-                if (ContentFrame.BackStack[^1].SourcePageType == typeof(HomePage))
+                var page = ContentFrame.BackStack[^1].SourcePageType;
+                if (page == typeof(HomePage))
                 {
-                    // As in NavView_Navigate.
-                    Navigate(typeof(HomePage), () => ContentFrame.GoBack(new SuppressNavigationTransitionInfo()));
+                    // As in OpenPage.
+                    Navigate(page, () => ContentFrame.GoBack(new SuppressNavigationTransitionInfo()));
                 }
-                else if (ContentFrame.BackStack[^1].SourcePageType == typeof(AlbumListPage) && ContentFrame.Content is AlbumDetailPage)
+                else if (IsOpenedFrom(page))
                 {
-                    MoveAlbums(null, () => ContentFrame.GoBack(new SuppressNavigationTransitionInfo()));
+                    MoveAlbums(null, page, () => ContentFrame.GoBack(new SuppressNavigationTransitionInfo()));
                 }
                 else
                 {
-                    ContentFrame.GoBack();
+                    Navigate(page, ContentFrame.GoBack);
                 }
             }
             return true;
         }
 
-        internal void OpenAlbumList(AlbumListRequest request) =>
-            MoveAlbums(request.List, () => ContentFrame.Navigate(typeof(AlbumListPage), request, new SuppressNavigationTransitionInfo()));
+        /// <summary>Whether what the open page is about is shown on the given page, and moves back there.</summary>
+        private bool IsOpenedFrom(Type page) => ContentFrame.Content switch
+        {
+            AlbumDetailPage => page == typeof(AlbumListPage) || page == typeof(AlbumsPage) || page == typeof(ArtistDetailPage) || page == typeof(GenreDetailPage),
+            ArtistDetailPage => page == typeof(ArtistsPage),
+            GenreDetailPage => page == typeof(GenrePage),
+            PlaylistDetailPage => page == typeof(PlaylistPage),
+            _ => false,
+        };
 
-        /// <summary>Opens an album from the home page or a full list.</summary>
-        internal void OpenAlbum(InfoWithPicture album) =>
-            MoveAlbums(null, () => ContentFrame.Navigate(album.DetailsType, album, new SuppressNavigationTransitionInfo()));
+        internal void OpenAlbumList(AlbumListRequest request) => MoveAlbums(request.List, typeof(AlbumListPage),
+            () => ContentFrame.Navigate(typeof(AlbumListPage), request, new SuppressNavigationTransitionInfo()));
 
-        /// <summary>Changes the page, and moves the albums back if that leads from a full list or an album to the home page.</summary>
+        /// <summary>Opens the page of an album, artist, genre or playlist that the open page shows.</summary>
+        internal void OpenItem(Type page, object item) =>
+            MoveAlbums(null, page, () => ContentFrame.Navigate(page, item, new SuppressNavigationTransitionInfo()));
+
+        /// <summary>Changes the page, and moves the albums back if that leads from a full list or an album to the home page, or
+        /// the song if it leads from the player page.</summary>
         private void Navigate(Type page, Action navigate)
         {
-            if (page == typeof(HomePage) && ContentFrame.Content is AlbumListPage list)
+            if (ContentFrame.Content is PlayerPage)
             {
-                MoveAlbums(list.List, navigate);
+                MoveSong(navigate);
+            }
+            else if (page == typeof(HomePage) && ContentFrame.Content is AlbumListPage list)
+            {
+                MoveAlbums(list.List, page, navigate);
             }
             else if (page == typeof(HomePage) && ContentFrame.Content is AlbumDetailPage)
             {
-                MoveAlbums(null, navigate);
+                MoveAlbums(null, page, navigate);
             }
             else
             {
@@ -349,22 +385,28 @@ namespace WinSonic
             }
         }
 
-        /// <summary>Changes between the home page, a full list and an album, and moves the albums that both pages show. The
+        /// <summary>Changes between two pages, and moves the albums (or artists, genres, playlists) that both show. The
         /// others of a full list come up from below when it is opened, and go back there when it is left for the home page.</summary>
-        /// <param name="list">The list that is opened or left, or null if it is an album.</param>
-        private void MoveAlbums(SubsonicApiHelper.AlbumListType? list, Action navigate)
+        /// <param name="list">The list that is opened or left, or null if it is something else.</param>
+        /// <param name="target">The page that <paramref name="navigate"/> opens.</param>
+        private void MoveAlbums(SubsonicApiHelper.AlbumListType? list, Type target, Action navigate)
         {
-            var from = Albums.Measure(GetAlbums());
+            var from = Albums.Measure(GetAlbums(target));
             object left = ContentFrame.Content;
             var others = list == null ? OtherAlbums.Ignore : left is AlbumListPage ? OtherAlbums.Leave : OtherAlbums.Enter;
             navigate();
             object opened = ContentFrame.Content;
-            if (from == null || ReferenceEquals(left, opened))
+            if (ReferenceEquals(left, opened))
             {
                 return;
             }
+            if (from == null)
+            {
+                FadeInPage(); // Nothing moves, for example because the album was opened from the search.
+                return;
+            }
             MainGrid.UpdateLayout();
-            if (!Albums.Start(from, GetAlbums(), others))
+            if (!Albums.Start(from, GetAlbums(left.GetType()), others))
             {
                 // The page may need another moment to create its albums.
                 DispatcherQueue.TryEnqueue(() =>
@@ -372,16 +414,45 @@ namespace WinSonic
                     if (ReferenceEquals(ContentFrame.Content, opened))
                     {
                         MainGrid.UpdateLayout();
-                        Albums.Start(from, GetAlbums(), others);
+                        if (!Albums.Start(from, GetAlbums(left.GetType()), others))
+                        {
+                            FadeInPage(); // An image may not be loaded.
+                        }
                     }
                 });
             }
 
-            AlbumsView? GetAlbums() => ContentFrame.Content switch
+            AlbumsView? GetAlbums(Type other) => ContentFrame.Content switch
             {
                 HomePage home => list is SubsonicApiHelper.AlbumListType type ? home.GetAlbums(type) : home.GetOpenedAlbums(),
-                AlbumListPage page => page.GetAlbums(),
-                AlbumDetailPage album => album.GetAlbum(),
+                IFlightPage page => page.GetView(other),
+                _ => null,
+            };
+        }
+
+        /// <summary>The playing song is the same thing wherever it is shown, even if the next one starts meanwhile.</summary>
+        internal static readonly object SongKey = new();
+
+        /// <summary>Changes to or from the player page, and moves the cover and the title of the song.</summary>
+        private void MoveSong(Action navigate)
+        {
+            var from = SongMove.Measure(GetSong());
+            object left = ContentFrame.Content;
+            navigate();
+            if (from != null && !ReferenceEquals(left, ContentFrame.Content))
+            {
+                (ContentFrame.Content as HomePage)?.Player.Update(); // It doesn't follow the player while another page is open.
+                MainGrid.UpdateLayout();
+                SongMove.Start(from, GetSong(), OtherAlbums.Ignore);
+            }
+
+            // The song crosses the whole window, so that is what cuts it off.
+            AlbumsView? GetSong() => !HasContent ? null : ContentFrame.Content switch
+            {
+                PlayerPage page => new(MainGrid, [page.Song], page.Rest),
+                HomePage home => new(MainGrid, [home.Player.Song], []),
+                _ when ShowsPlayerBar => new(MainGrid, [new(SongKey, Cover != null ? CoverBox : null, CoverBox.CornerRadius.TopLeft, Cover,
+                    SongInfoText, SongTitleText, SongSubtitleText, [CoverBox])], []),
                 _ => null,
             };
         }
@@ -392,8 +463,8 @@ namespace WinSonic
             if (ReferenceEquals(ContentFrame.Content, page))
             {
                 MainGrid.UpdateLayout();
-                var albums = added.Select(a => a.ApiObject).ToHashSet();
-                Albums.Enter(page.GetAlbums(), album => albums.Contains(album.Album));
+                var albums = added.Select(a => (object)a.ApiObject).ToHashSet();
+                Albums.Enter(page.GetView(), album => albums.Contains(album.Album));
             }
         }
 
@@ -501,6 +572,7 @@ namespace WinSonic
         private void ContentFrame_Navigating(object sender, NavigatingCancelEventArgs e)
         {
             Albums.Stop();
+            SongMove.Stop();
             leftPage = ContentFrame.CurrentSourcePageType;
             var home = ContentFrame.Content as HomePage;
             bool changesPlayer = HasContent && home != null != (e.SourcePageType == typeof(HomePage));
@@ -509,7 +581,7 @@ namespace WinSonic
 
         /// <summary>Turns the player that was visible before the page changed into the one that is now.</summary>
         /// <param name="page">The page that was opened.</param>
-        private void MovePlayer(Page page, bool coverArrives)
+        private void MovePlayer(Page page, bool songArrives)
         {
             // Not at once: a layout before the page's OnNavigatedTo, which comes after Navigated, would evaluate its
             // bindings without what it was opened with. Loaded still comes before the page is first drawn.
@@ -527,7 +599,7 @@ namespace WinSonic
                 MainGrid.UpdateLayout();
                 if (home != null)
                 {
-                    Flight.Start(home.Player.Parts, Cover, NowPlaying, coverArrives);
+                    Flight.Start(home.Player.Parts, Cover, NowPlaying, songArrives);
                 }
                 else
                 {
@@ -544,33 +616,15 @@ namespace WinSonic
             UpdatePlayerBar(slide: false);
             if (Flight.IsPrepared && e.Content is Page page)
             {
-                MovePlayer(page, coverArrives: leftPage == typeof(PlayerPage) && e.NavigationMode == NavigationMode.Back);
-            }
-            if (!isPlayerPage)
-            {
-                this.DispatcherQueue.TryEnqueue(() =>
-                {
-                    var animation = ConnectedAnimationService.GetForCurrentView().GetAnimation("coverImageBackAnimation");
-
-                    if (animation != null)
-                    {
-                        animation.Configuration = new DirectConnectedAnimationConfiguration();
-                        animation.TryStart(ContentFrame.Content is HomePage home ? home.Player.Cover : CoverBox);
-                    }
-                });
+                MovePlayer(page, songArrives: leftPage == typeof(PlayerPage));
             }
             UpdateBackButton();
         }
 
-        private void SongInfoButton_Click(object sender, RoutedEventArgs e) => OpenPlayerPage(CoverBox);
+        private void SongInfoButton_Click(object sender, RoutedEventArgs e) => OpenPlayerPage();
 
-        /// <summary>Opens the player page, where the cover moves to from <paramref name="cover"/>.</summary>
-        internal void OpenPlayerPage(UIElement cover)
-        {
-            var animationService = ConnectedAnimationService.GetForCurrentView();
-            animationService.PrepareToAnimate("coverImageAnimation", cover);
-            NavFrame.Navigate(typeof(PlayerPage));
-        }
+        /// <summary>Opens the player page, where the cover and the title of the song move to.</summary>
+        internal void OpenPlayerPage() => MoveSong(() => NavFrame.Navigate(typeof(PlayerPage), null, new SuppressNavigationTransitionInfo()));
 
         private async void AutoSuggestBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
@@ -646,10 +700,8 @@ namespace WinSonic
                 {
                     if (ContentFrame.CurrentSourcePageType != typeof(SongsPage))
                     {
-                        ContentFrame.Navigate(typeof(SongsPage), suggestion.Object.Id, new EntranceNavigationTransitionInfo());
-                        MainNav.SelectedItem = MainNav.MenuItems.Select(obj => (NavigationViewItem)obj)
-                            .Where(item => (string)item.Tag == typeof(SongsPage).ToString())
-                            .First();
+                        OpenPage(typeof(SongsPage), suggestion.Object.Id, new EntranceNavigationTransitionInfo());
+                        SelectInMenu(typeof(SongsPage));
                     }
                     else
                     {
@@ -661,42 +713,34 @@ namespace WinSonic
                 }
                 else if (suggestion.Object is Album album)
                 {
-                    if (ContentFrame.CurrentSourcePageType != typeof(AlbumsPage))
-                    {
-                        ContentFrame.Navigate(typeof(AlbumsPage));
-                        ContentFrame.Navigate(typeof(AlbumsPage), suggestion.Object.Id, new EntranceNavigationTransitionInfo());
-                        MainNav.SelectedItem = MainNav.MenuItems.Select(obj => (NavigationViewItem)obj)
-                            .Where(item => (string)item.Tag == typeof(AlbumsPage).ToString())
-                            .First();
-                    }
-                    ContentFrame.Navigate(typeof(AlbumDetailPage), album);
+                    OpenFound(typeof(AlbumDetailPage), typeof(AlbumsPage), album);
                 }
                 else if (suggestion.Object is DetailedArtist artist)
                 {
-                    if (ContentFrame.CurrentSourcePageType != typeof(ArtistsPage))
-                    {
-                        ContentFrame.Navigate(typeof(ArtistsPage));
-                        ContentFrame.Navigate(typeof(ArtistsPage), suggestion.Object.Id, new EntranceNavigationTransitionInfo());
-                        MainNav.SelectedItem = MainNav.MenuItems.Select(obj => (NavigationViewItem)obj)
-                            .Where(item => (string)item.Tag == typeof(ArtistsPage).ToString())
-                            .First();
-                    }
-                    ContentFrame.Navigate(typeof(ArtistDetailPage), artist);
+                    OpenFound(typeof(ArtistDetailPage), typeof(ArtistsPage), artist);
                 }
                 else if (suggestion.Object is DetailedPlaylist playlist)
                 {
-                    if (ContentFrame.CurrentSourcePageType != typeof(PlaylistPage))
-                    {
-                        ContentFrame.Navigate(typeof(PlaylistPage));
-                        ContentFrame.Navigate(typeof(PlaylistPage), suggestion.Object.Id, new EntranceNavigationTransitionInfo());
-                        MainNav.SelectedItem = MainNav.MenuItems.Select(obj => (NavigationViewItem)obj)
-                            .Where(item => (string)item.Tag == typeof(PlaylistPage).ToString())
-                            .First();
-                    }
-                    ContentFrame.Navigate(typeof(PlaylistDetailPage), playlist);
+                    OpenFound(typeof(PlaylistDetailPage), typeof(PlaylistPage), playlist);
                 }
             }
         }
+
+        /// <summary>Opens the page of something that was searched for. Going back from it leads to the full list.</summary>
+        private void OpenFound(Type page, Type list, object found)
+        {
+            bool fromList = ContentFrame.CurrentSourcePageType == list;
+            OpenPage(page, found, new EntranceNavigationTransitionInfo());
+            if (!fromList && ContentFrame.CurrentSourcePageType == page)
+            {
+                // Not opened on the way: the player and the page move from what was visible.
+                ContentFrame.BackStack.Add(new PageStackEntry(list, null, new EntranceNavigationTransitionInfo()));
+                SelectInMenu(list);
+            }
+        }
+
+        private void SelectInMenu(Type page) =>
+            MainNav.SelectedItem = MainNav.MenuItems.Cast<NavigationViewItem>().First(item => (string)item.Tag == page.ToString());
     }
     // Simple RelayCommand implementation
     public class RelayCommand : ICommand

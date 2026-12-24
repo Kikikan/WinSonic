@@ -24,22 +24,17 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Connected image -->
-            <Image x:Name="detailedImage" MaxHeight="300" VerticalAlignment="Top" Stretch="Uniform">
-                <Image.Source>
-                    <BitmapImage UriSource="{x:Bind DetailedObject.IconUri}"/>
-                </Image.Source>
-            </Image>
+            <Image x:Name="detailedImage" MaxHeight="300" VerticalAlignment="Top" Stretch="Uniform" Source="{x:Bind DetailedObject.ListImage}"/>
 
-            <!-- Panel to be coordinated with connected animation -->
             <StackPanel x:Name="coordinatedPanel" Grid.Column="1" VerticalAlignment="Top" Margin="20 0">
-                <TextBlock Text="{x:Bind DetailedObject.Title}" Style="{ThemeResource SubheaderTextBlockStyle}" Margin="0 0 0 10" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{x:Bind DetailedObject.Subtitle}" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                <StackPanel x:Name="namePanel">
+                    <TextBlock x:Name="titleTextBlock" Text="{x:Bind DetailedObject.Title}" Style="{ThemeResource SubheaderTextBlockStyle}" Margin="0 0 0 10" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="subtitleTextBlock" Text="{x:Bind DetailedObject.Subtitle}" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
                 <TextBlock x:Name="NoteTextBlock" Style="{ThemeResource BodyTextBlockStyle}" Margin="0 10 0 0" TextWrapping="WrapWholeWords" TextTrimming="CharacterEllipsis" TextAlignment="Justify" MaxHeight="220"/>
             </StackPanel>
         </Grid>
 
-        <!-- Panel containing more info, to be shown after the connected animation. -->
         <Grid x:Name="moreInfoPanel" Grid.Row="1" Margin="20 0 0 0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="auto"/>

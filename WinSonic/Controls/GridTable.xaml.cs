@@ -171,6 +171,11 @@ namespace WinSonic.Pages.Control
             }
         }
 
+        /// <summary>The text of an item in a column, or null if its row isn't on screen.</summary>
+        public TextBlock? GetCell(object item, int column) =>
+            RowList.ContainerFromItem(item) is ListViewItem { ContentTemplateRoot: Grid grid } && column < grid.Children.Count
+                ? grid.Children[column] as TextBlock : null;
+
         /// <summary>Redraws the rows on screen, e.g. after a different song started playing.</summary>
         public void RefreshRows()
         {

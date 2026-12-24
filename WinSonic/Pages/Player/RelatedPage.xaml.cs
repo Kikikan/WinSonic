@@ -129,6 +129,10 @@ namespace WinSonic.Pages.Player
             }
             similar.Table.Visibility = Shown == similar ? Visibility.Visible : Visibility.Collapsed;
             top.Table.Visibility = Shown == top ? Visibility.Visible : Visibility.Collapsed;
+            if (IsLoaded)
+            {
+                Motion.Enter(Shown.Table, Shown == top ? Motion.TabOffset : -Motion.TabOffset);
+            }
             UpdateButtons();
             await Load();
         }

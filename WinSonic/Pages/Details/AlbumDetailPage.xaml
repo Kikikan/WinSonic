@@ -26,12 +26,6 @@
 
             <Image x:Name="detailedImage" MaxHeight="300" VerticalAlignment="Top" Stretch="Uniform" Source="{x:Bind DetailedObject.ListImage}"/>
 
-            <Image x:Name="backImage" Grid.Column="0"  MaxHeight="1" VerticalAlignment="Top" HorizontalAlignment="Left">
-                <Image.Source>
-                    <BitmapImage UriSource="{x:Bind DetailedObject.BackIconUri}"/>
-                </Image.Source>
-            </Image>
-
             <StackPanel x:Name="coordinatedPanel" Grid.Column="1" VerticalAlignment="Top" Margin="20 0">
                 <StackPanel x:Name="namePanel">
                     <TextBlock x:Name="titleTextBlock" Text="{x:Bind DetailedObject.Title}" Style="{ThemeResource SubheaderTextBlockStyle}" Margin="0 0 0 10" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
