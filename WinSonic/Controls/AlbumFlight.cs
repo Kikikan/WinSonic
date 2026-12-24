@@ -19,13 +19,27 @@ namespace WinSonic.Controls
     /// <param name="Cover">Shows the image as large as fits into a square.</param>
     /// <param name="Info">Contains <paramref name="Title"/> and <paramref name="Artist"/>. Null if only the cover is shown.</param>
     /// <param name="Hidden">What to hide besides the texts while copies of the album are on their way here.</param>
+    /// <param name="Tile">All of the album, to move it as a whole. Nothing between it and the viewport may cut it off.</param>
     internal sealed record AlbumParts(ApiObject Album, FrameworkElement Cover, double CornerRadius, ImageSource? Image,
-        FrameworkElement? Info, TextBlock? Title, TextBlock? Artist, UIElement[] Hidden);
+        FrameworkElement? Info, TextBlock? Title, TextBlock? Artist, UIElement[] Hidden,
+        FrameworkElement? Tile = null);
 
     /// <summary>The albums of a list on a page.</summary>
     /// <param name="Viewport">The part of the page they can be seen in.</param>
     /// <param name="Rest">What fades in while albums arrive.</param>
     internal sealed record AlbumsView(FrameworkElement Viewport, IReadOnlyList<AlbumParts> Albums, UIElement[] Rest);
+
+    /// <summary>What happens to the albums that only one of two pages shows.</summary>
+    internal enum OtherAlbums
+    {
+        Ignore,
+        /// <summary>The new page's come up from below and grow.</summary>
+        Enter,
+        /// <summary>
+        /// The old page's shrink and go down: the inverse of <see cref="Enter"/>. The new page only appears once they are gone.
+        /// </summary>
+        Leave,
+    }
 
     /// <summary>
     /// Moves the covers, titles and artists of albums between the home page, the full lists and the album's own page. Like
@@ -44,6 +58,13 @@ namespace WinSonic.Controls
         private readonly DispatcherTimer timeout = new() { Interval = Motion.Duration * 3 };
         private readonly List<UIElement> hidden = [];
         private readonly List<Visual> fading = [];
+        private readonly List<Visual> entering = [];
+        // When the albums that leave are gone, and the new page starts to appear. They have come most of the way by then.
+        private const float LeavingEnd = 0.4f;
+        // How far the albums in entering come up.
+        private double enteringDistance;
+        // How large albums are, compared to their final size, when they start to enter.
+        private const double EnteringScale = 0.8;
         // Counts animations, so that the end of a stopped one doesn't end the next.
         private int version;
 
@@ -52,7 +73,7 @@ namespace WinSonic.Controls
             Content = stage;
             IsHitTestVisible = false;
             IsTabStop = false;
-            timeout.Tick += (_, _) => Stop();
+            timeout.Tick += (_, _) => EndFlight();
         }
 
         /// <summary>Where the albums are that can be seen, or null if there is nothing to animate.</summary>
@@ -91,9 +112,9 @@ namespace WinSonic.Controls
 
         private static (Model.Server, string) Key(AlbumParts album) => (album.Album.Server, album.Album.Id);
 
-        /// <summary>Moves the albums that both pages show. Call it once the new page is laid out.</summary>
-        /// <returns>False if there were none, for example because the new page doesn't have its albums yet.</returns>
-        internal bool Start(Places start, AlbumsView? to)
+        /// <summary>Moves the albums that both pages show, and lets the others enter or leave. Call it once the new page is laid out.</summary>
+        /// <returns>False if there was nothing to move, for example because the new page doesn't have its albums yet.</returns>
+        internal bool Start(Places start, AlbumsView? to, OtherAlbums others)
         {
             Stop();
             if (Measure(to) is not Places end)
@@ -101,13 +122,19 @@ namespace WinSonic.Controls
                 return false;
             }
             List<AlbumParts> albums = [.. to!.Albums.Where(a => start.Albums.ContainsKey(Key(a)) && end.Albums.ContainsKey(Key(a)))];
-            if (albums.Count == 0)
+            var moved = albums.Select(Key).ToHashSet();
+            List<Place> leaving = others == OtherAlbums.Leave ? [.. start.Albums.Where(a => !moved.Contains(a.Key)).Select(a => a.Value)] : [];
+            if (albums.Count == 0 && leaving.Count == 0)
             {
                 return false;
             }
             try
             {
-                Fly(start, end, albums, to.Rest);
+                Fly(start, end, albums, leaving, to.Rest, others == OtherAlbums.Leave ? LeavingEnd : 0);
+                if (others == OtherAlbums.Enter)
+                {
+                    Enter(to, album => !moved.Contains(Key(album)));
+                }
             }
             catch (Exception ex)
             {
@@ -117,8 +144,58 @@ namespace WinSonic.Controls
             return true;
         }
 
+        /// <summary>
+        /// Lets albums of a page come up from below, as one block, while each of them grows. These are the page's own elements
+        /// and not copies, so that images may still load meanwhile. The page has to be laid out.
+        /// </summary>
+        internal void Enter(AlbumsView view, Func<AlbumParts, bool> isNew)
+        {
+            if (!Motion.IsPossible || GetPlace(view.Viewport) is not Rect viewport)
+            {
+                return;
+            }
+            List<(FrameworkElement Element, Rect Place)> tiles = [];
+            foreach (var element in view.Albums.Where(isNew).Select(a => a.Tile).OfType<FrameworkElement>())
+            {
+                if (GetPlace(element) is Rect place && place.Bottom > viewport.Top && place.Top < viewport.Bottom)
+                {
+                    tiles.Add((element, place));
+                }
+            }
+            if (tiles.Count == 0)
+            {
+                return;
+            }
+            // Albums from the server follow the ones that were there already as far, or else the rows would run into each other.
+            double distance = viewport.Bottom - tiles.Min(t => t.Place.Top);
+            enteringDistance = entering.Count > 0 ? Math.Max(enteringDistance, distance) : distance;
+            var below = new Vector3(0, (float)enteringDistance, 0);
+            foreach (var (element, place) in tiles)
+            {
+                var visual = Motion.Movable(element);
+                entering.Add(visual);
+                visual.CenterPoint = new((float)place.Width / 2, (float)place.Height / 2, 0);
+                visual.StartAnimation("Translation", Move(visual.Compositor, below, Vector3.Zero));
+                visual.StartAnimation("Scale", Move(visual.Compositor, Uniform(EnteringScale), Vector3.One));
+            }
+        }
+
         /// <summary>Shows the final state now.</summary>
         public void Stop()
+        {
+            EndFlight();
+            foreach (var visual in entering)
+            {
+                visual.StopAnimation("Translation");
+                visual.StopAnimation("Scale");
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
+                visual.Scale = Vector3.One;
+            }
+            entering.Clear();
+        }
+
+        /// <summary>Removes the copies. Albums that enter carry on: they may have started later, and end by themselves.</summary>
+        private void EndFlight()
         {
             version++;
             timeout.Stop();
@@ -137,7 +214,8 @@ namespace WinSonic.Controls
             fading.Clear();
         }
 
-        private void Fly(Places start, Places end, List<AlbumParts> albums, UIElement[] rest)
+        /// <param name="restStart">When <paramref name="rest"/> starts to fade in, from 0 to 1.</param>
+        private void Fly(Places start, Places end, List<AlbumParts> albums, List<Place> leaving, UIElement[] rest, float restStart)
         {
             var stageVisual = ElementCompositionPreview.GetElementVisual(stage);
             var compositor = stageVisual.Compositor;
@@ -151,6 +229,17 @@ namespace WinSonic.Controls
             stageVisual.Clip = clip;
             clip.StartAnimation("TopInset", Change(start.Viewport.Top, end.Viewport.Top));
             clip.StartAnimation("BottomInset", Change(Math.Max(0, ActualHeight - start.Viewport.Bottom), Math.Max(0, ActualHeight - end.Viewport.Bottom)));
+
+            // Below the albums that move to the new page.
+            if (leaving.Count > 0)
+            {
+                double bottom = Math.Max(start.Viewport.Bottom, end.Viewport.Bottom);
+                var below = new Vector3(0, (float)(bottom - leaving.Min(p => p.Cover.Top)), 0);
+                foreach (var place in leaving)
+                {
+                    AddLeaving(place, below);
+                }
+            }
 
             foreach (var album in albums)
             {
@@ -194,7 +283,7 @@ namespace WinSonic.Controls
             }
             foreach (var element in rest)
             {
-                FadeIn(element);
+                FadeIn(element, restStart);
             }
             batch.End();
             int current = version;
@@ -202,17 +291,49 @@ namespace WinSonic.Controls
             {
                 if (current == version)
                 {
-                    Stop();
+                    EndFlight();
                 }
             };
             timeout.Start();
 
+            void AddLeaving(Place place, Vector3 below)
+            {
+                var bounds = place.Cover;
+                if (place.Info is Rect texts)
+                {
+                    bounds.Union(texts);
+                }
+                var tile = new Canvas { Width = bounds.Width, Height = bounds.Height };
+                var cover = new Grid { Width = place.Cover.Width, Height = place.Cover.Height, CornerRadius = new(place.Parts.CornerRadius) };
+                cover.Children.Add(new Image { Source = place.Parts.Image, Stretch = Stretch.Uniform });
+                Add(cover, place.Cover);
+                if (place.Info is Rect info)
+                {
+                    Add(CopyInfo(place.Parts, info.Width), info);
+                }
+                stage.Children.Add(tile);
+                var visual = Motion.Movable(tile);
+                visual.CenterPoint = new((float)bounds.Width / 2, (float)bounds.Height / 2, 0);
+                visual.StartAnimation("Translation", Move(Position(bounds), Position(bounds) + below));
+                visual.StartAnimation("Scale", Move(Vector3.One, Uniform(EnteringScale)));
+                var fade = compositor.CreateScalarKeyFrameAnimation();
+                fade.InsertKeyFrame(0, 1);
+                fade.InsertKeyFrame(LeavingEnd, 0, compositor.CreateLinearEasingFunction());
+                fade.InsertKeyFrame(1, 0);
+                fade.Duration = Motion.Duration;
+                visual.StartAnimation("Opacity", fade);
+
+                void Add(FrameworkElement element, Rect rect)
+                {
+                    Canvas.SetLeft(element, rect.X - bounds.X);
+                    Canvas.SetTop(element, rect.Y - bounds.Y);
+                    tile.Children.Add(element);
+                }
+            }
+
             Visual AddInfo(AlbumParts parts, double width, Rect from, Rect to)
             {
-                // Rounded up: a fraction of a pixel too little would shorten a title that fits.
-                var info = new StackPanel { Width = Math.Ceiling(width) + 1 };
-                info.Children.Add(Copy(parts.Title!));
-                info.Children.Add(Copy(parts.Artist!));
+                var info = CopyInfo(parts, width);
                 stage.Children.Add(info);
                 var visual = Motion.Movable(info);
                 visual.StartAnimation("Translation", Move(Position(from), Position(to)));
@@ -225,11 +346,16 @@ namespace WinSonic.Controls
                 hidden.Add(element);
             }
 
-            void FadeIn(UIElement element)
+            void FadeIn(UIElement element, float begin = 0)
             {
                 var visual = ElementCompositionPreview.GetElementVisual(element);
                 fading.Add(visual);
-                visual.StartAnimation("Opacity", Change(0, 1));
+                var animation = Change(0, 1);
+                if (begin > 0)
+                {
+                    animation.InsertKeyFrame(begin, 0);
+                }
+                visual.StartAnimation("Opacity", animation);
             }
 
             ScalarKeyFrameAnimation Change(double from, double to)
@@ -241,14 +367,25 @@ namespace WinSonic.Controls
                 return animation;
             }
 
-            Vector3KeyFrameAnimation Move(Vector3 from, Vector3 to)
-            {
-                var animation = compositor.CreateVector3KeyFrameAnimation();
-                animation.InsertKeyFrame(0, from);
-                animation.InsertKeyFrame(1, to, easing);
-                animation.Duration = Motion.Duration;
-                return animation;
-            }
+            Vector3KeyFrameAnimation Move(Vector3 from, Vector3 to) => AlbumFlight.Move(compositor, from, to);
+        }
+
+        private static Vector3KeyFrameAnimation Move(Compositor compositor, Vector3 from, Vector3 to)
+        {
+            var animation = compositor.CreateVector3KeyFrameAnimation();
+            animation.InsertKeyFrame(0, from);
+            animation.InsertKeyFrame(1, to, Motion.CreateEasing(compositor));
+            animation.Duration = Motion.Duration;
+            return animation;
+        }
+
+        private static StackPanel CopyInfo(AlbumParts parts, double width)
+        {
+            // Rounded up: a fraction of a pixel too little would shorten a title that fits.
+            var info = new StackPanel { Width = Math.Ceiling(width) + 1 };
+            info.Children.Add(Copy(parts.Title!));
+            info.Children.Add(Copy(parts.Artist!));
+            return info;
         }
 
         /// <summary>Looks like the text it turns into, so that nothing changes on arrival.</summary>

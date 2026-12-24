@@ -65,14 +65,14 @@ namespace WinSonic.Pages
         internal AlbumsView? GetAlbums(SubsonicApiHelper.AlbumListType list)
         {
             AlbumPanel[] panels = [AddedPanel, MostPlayedPanel, RecentPanel, HighestRatedPanel];
-            return GetAlbums(panels.FirstOrDefault(p => p.List == list));
+            return GetAlbums(panels.FirstOrDefault(p => p.List == list), [Content]);
         }
 
         /// <summary>The parts of the albums among which the last one was opened.</summary>
-        internal AlbumsView? GetOpenedAlbums() => GetAlbums(openedPanel);
+        internal AlbumsView? GetOpenedAlbums() => GetAlbums(openedPanel, []);
 
-        private AlbumsView? GetAlbums(AlbumPanel? panel) =>
-            panel == null ? null : new(panel.Parent == ListsPanel ? Scroller : this, panel.GetParts(), []);
+        private AlbumsView? GetAlbums(AlbumPanel? panel, UIElement[] rest) =>
+            panel == null ? null : new(panel.Parent == ListsPanel ? Scroller : this, panel.GetParts(), rest);
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
         {

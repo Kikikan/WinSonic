@@ -99,10 +99,18 @@ public sealed partial class AlbumListPage : Page
                 items.Clear();
             }
             var shown = items.Select(i => (i.ApiObject.Server, i.ApiObject.Id)).ToHashSet();
+            HashSet<InfoWithPicture> added = [];
             foreach (var album in page.Where(a => !shown.Contains((a.Server, a.Id))))
             {
-                items.Add(new InfoWithPicture(album, album.CoverImageUrl, album.Title, album.Artist, album.IsFavourite,
-                    typeof(AlbumDetailPage), ""));
+                var picture = new InfoWithPicture(album, album.CoverImageUrl, album.Title, album.Artist, album.IsFavourite,
+                    typeof(AlbumDetailPage), "");
+                items.Add(picture);
+                added.Add(picture);
+            }
+            // Only those that fill the page: what is loaded while scrolling should just be there.
+            if (added.Count > 0 && albumControl.IsAtTop)
+            {
+                App.Current.Window?.EnterAlbums(this, added);
             }
             if (items.Count == 0 && !pager.HasMore)
             {

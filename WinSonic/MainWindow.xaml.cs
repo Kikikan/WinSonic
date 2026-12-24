@@ -349,12 +349,14 @@ namespace WinSonic
             }
         }
 
-        /// <summary>Changes between the home page, a full list and an album, and moves the albums that both pages show.</summary>
+        /// <summary>Changes between the home page, a full list and an album, and moves the albums that both pages show. The
+        /// others of a full list come up from below when it is opened, and go back there when it is left for the home page.</summary>
         /// <param name="list">The list that is opened or left, or null if it is an album.</param>
         private void MoveAlbums(SubsonicApiHelper.AlbumListType? list, Action navigate)
         {
             var from = Albums.Measure(GetAlbums());
             object left = ContentFrame.Content;
+            var others = list == null ? OtherAlbums.Ignore : left is AlbumListPage ? OtherAlbums.Leave : OtherAlbums.Enter;
             navigate();
             object opened = ContentFrame.Content;
             if (from == null || ReferenceEquals(left, opened))
@@ -362,7 +364,7 @@ namespace WinSonic
                 return;
             }
             MainGrid.UpdateLayout();
-            if (!Albums.Start(from, GetAlbums()))
+            if (!Albums.Start(from, GetAlbums(), others))
             {
                 // The page may need another moment to create its albums.
                 DispatcherQueue.TryEnqueue(() =>
@@ -370,7 +372,7 @@ namespace WinSonic
                     if (ReferenceEquals(ContentFrame.Content, opened))
                     {
                         MainGrid.UpdateLayout();
-                        Albums.Start(from, GetAlbums());
+                        Albums.Start(from, GetAlbums(), others);
                     }
                 });
             }
@@ -382,6 +384,17 @@ namespace WinSonic
                 AlbumDetailPage album => album.GetAlbum(),
                 _ => null,
             };
+        }
+
+        /// <summary>Lets albums that a full list got from the server come up from below, like those it had when it was opened.</summary>
+        internal void EnterAlbums(AlbumListPage page, IReadOnlySet<InfoWithPicture> added)
+        {
+            if (ReferenceEquals(ContentFrame.Content, page))
+            {
+                MainGrid.UpdateLayout();
+                var albums = added.Select(a => a.ApiObject).ToHashSet();
+                Albums.Enter(page.GetAlbums(), album => albums.Contains(album.Album));
+            }
         }
 
         /// <summary>The settings have pages of their own to go back from, and call this when theirs changes.</summary>

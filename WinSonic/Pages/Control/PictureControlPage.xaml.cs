@@ -131,7 +131,14 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
     }
 
     /// <summary>Items are there at once instead of moving in, for a page that animates them itself.</summary>
-    public void DisableItemTransitions() => PictureGridView.ItemContainerTransitions = [];
+    public void DisableItemTransitions()
+    {
+        PictureGridView.ItemContainerTransitions = [];
+        // The grid cuts its items off, so a short one would hide those that come up from the bottom of the page.
+        SizeChanged += (_, e) => PictureGridView.MinHeight = e.NewSize.Height;
+    }
+
+    public bool IsAtTop => GridViewScrollViewer.VerticalOffset == 0;
 
     /// <summary>The items' parts that move to and from another page. The list has to be laid out.</summary>
     internal AlbumsView GetView(UIElement[] rest)
@@ -146,7 +153,8 @@ public partial class PictureControlPage : Page, INotifyPropertyChanged
                 && AlbumFlight.Find<TextBlock>(info, "TitleTextBlock") is TextBlock title
                 && AlbumFlight.Find<TextBlock>(info, "SubtitleTextBlock") is TextBlock subtitle)
             {
-                parts.Add(new(item.ApiObject, image, 0, item.ListImage, info, title, subtitle, [grid]));
+                parts.Add(new(item.ApiObject, image, 0, item.ListImage, info, title, subtitle, [grid],
+                    container as FrameworkElement)); // The container cuts off what moves inside it.
             }
         }
         return new(GridViewScrollViewer, parts, rest);
