@@ -12,6 +12,7 @@ namespace WinSonic.Controls
     public sealed partial class PlayerCard : UserControl
     {
         private readonly PlayerService player = App.Current.Player;
+        private bool isBeside = true;
 
         public PlayerCard()
         {
@@ -30,9 +31,26 @@ namespace WinSonic.Controls
         /// </summary>
         public void SetLayout(bool beside, bool narrow)
         {
-            CoverBox.Width = CoverBox.Height = beside ? 104 : 64;
+            isBeside = beside;
+            FitCover();
+            HeadingText.Margin = new Thickness(0, beside ? 6 : 0, 0, beside ? 6 : 0); // As high as the other cards' titles.
             Controls.Stacked = beside || narrow;
             Body.RowSpacing = beside ? 10 : 4;
+        }
+
+        private void Body_SizeChanged(object sender, SizeChangedEventArgs e) => FitCover();
+
+        /// <summary>A higher card has a larger cover, as long as that leaves the song's name room.</summary>
+        private void FitCover()
+        {
+            double size = 64;
+            if (isBeside)
+            {
+                double free = Body.ActualHeight - HeadingText.ActualHeight - HeadingText.Margin.Top - HeadingText.Margin.Bottom
+                    - Controls.ActualHeight - 2 * Body.RowSpacing;
+                size = Math.Clamp(free, 104, Math.Max(104, Body.ActualWidth - 14 - 140));
+            }
+            CoverBox.Width = CoverBox.Height = size;
         }
 
         private void PlayerCard_Loaded(object sender, RoutedEventArgs e)

@@ -22,12 +22,12 @@
         </AppBarButton>
         <AppBarButton x:Name="PlayNextButton" Click="PlayNextButton_Click" ToolTipService.ToolTip="Play Next">
             <AppBarButton.Icon>
-                <FontIcon Glyph="&#xE893;" />
+                <PathIcon Data="{StaticResource PlayNextIcon}" />
             </AppBarButton.Icon>
         </AppBarButton>
         <AppBarButton x:Name="AddToQueueButton" Click="AddToQueueButton_Click" ToolTipService.ToolTip="Add to Queue">
             <AppBarButton.Icon>
-                <FontIcon Glyph="&#xE710;" />
+                <PathIcon Data="{StaticResource AddToQueueIcon}" />
             </AppBarButton.Icon>
         </AppBarButton>
         <AppBarSeparator />

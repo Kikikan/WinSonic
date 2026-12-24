@@ -8,7 +8,7 @@ A modern music streaming client for Windows, compatible with the Subsonic API an
 
 * **Subsonic API Compatibility**: Stream music from any Subsonic-compatible server.
 * **WinUI3 Interface**: Crisp, native Windows 11 look-and-feel with Fluent design.
-* **Home**: Your recently added, most played and recently played albums next to the player. It turns into the player bar when you open another page.
+* **Home**: The player next to your recently played, recently added, most played, highest rated and random albums. It turns into the player bar when you open another page.
 * **Mixes**: Play random songs from your whole library, random albums from start to finish, or music from a decade.
 * **Playlists & Queue Management**: Listen to playlists and queue tracks on the fly.
 * **Remembers the Queue**: The queue and your place in it are back after a restart. If your server supports it, you can also continue on another device, or pick up here what you played there.
@@ -74,6 +74,7 @@ Alternatively, clone and build from source. Use Visual Studio for development.
 3. **Browse Library**:
    * Navigate your music by Albums, Artists, or Genres.
    * Organize and modify your favorite songs.
+   * Rate songs and albums from one to five stars: use the stars in the right-click menu, on an album's page or on the **Now Playing** page. In a song table, you can also point at a row and click a star. Click the current rating again to remove it. The **Albums** page can list the highest rated first, and the **Home** page shows your highest rated albums. Song tables also show the average rating of all users if your server sends it.
 5. **Play Music**:
    * Double-click on the track or right-click, then use the ▶️ button to start playback.
    * Create a music queue on the fly; insert the next song or append it to the end of the queue.

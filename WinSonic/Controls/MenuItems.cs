@@ -1,4 +1,7 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 using System;
 
 namespace WinSonic.Controls
@@ -13,10 +16,21 @@ namespace WinSonic.Controls
             return item;
         }
 
+        public static MenuFlyoutItem Item(string text, IconElement icon, Action click)
+        {
+            var item = Item(text, "", click);
+            item.Icon = icon;
+            return item;
+        }
+
+        public static IconElement PlayNextIcon() => PathIcon("PlayNextIcon");
+        public static IconElement AddToQueueIcon() => PathIcon("AddToQueueIcon");
+
+        private static PathIcon PathIcon(string key) =>
+            new() { Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), Application.Current.Resources[key]) };
+
         public const string PlayGlyph = "\uE768";
         public const string ShuffleGlyph = "\uE8B1";
-        public const string PlayNextGlyph = "\uE893";
-        public const string AddToQueueGlyph = "\uE710";
         public const string HeartGlyph = "\uEB51";
         public const string FilledHeartGlyph = "\uEB52";
         public const string AddToPlaylistGlyph = "\uEA37";

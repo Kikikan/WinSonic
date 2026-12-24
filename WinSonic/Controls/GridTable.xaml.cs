@@ -40,11 +40,24 @@ namespace WinSonic.Pages.Control
         /// <summary>Shows the cell faded, e.g. the outline heart of a song that isn't a favourite.</summary>
         public Func<object, bool>? Dimmed { get; init; }
 
+        /// <summary>Makes the cells, if they are more than text. They must be <see cref="IGridTableCell"/>s.</summary>
+        public Func<FrameworkElement>? CreateCell { get; init; }
+
         public bool Sortable { get; init; } = true;
 
         /// <summary>A column for items of type <typeparamref name="T"/>.</summary>
         public static GridTableColumn For<T>(string header, GridLength width, Func<T, string?> text, Func<T, object?>? sortKey = null) =>
             new(header, width, item => text((T)item), sortKey == null ? null : item => sortKey((T)item));
+    }
+
+    /// <summary>A cell that draws itself and may take clicks.</summary>
+    public interface IGridTableCell
+    {
+        void Show(object item);
+        /// <summary>The mouse came over the cell's row, or left it.</summary>
+        void SetRowHovered(bool value);
+        /// <summary>Whether taps on the cell are for the cell and not for the row.</summary>
+        bool TakesInput(Microsoft.UI.Input.PointerDeviceType device);
     }
 
     /// <summary>
@@ -68,7 +81,18 @@ namespace WinSonic.Pages.Control
         public IReadOnlyList<GridTableColumn> Columns
         {
             get => _columns;
-            set { _columns = value; _columnsVersion++; ShowItems(); }
+            set
+            {
+                // Stays sorted by the same column, even if it moved.
+                int sorted = _orderByColumn >= 0 && _orderByColumn < _columns.Count ? value.ToList().IndexOf(_columns[_orderByColumn]) : -1;
+                if (sorted >= 0)
+                {
+                    _orderByColumn = sorted;
+                }
+                _columns = value;
+                _columnsVersion++;
+                ShowItems();
+            }
         }
 
         /// <summary>Whether clicking a header sorts by that column.</summary>
@@ -350,11 +374,22 @@ namespace WinSonic.Pages.Control
             {
                 if (grid.Tag is not int version || version != _columnsVersion)
                 {
+                    if (grid.Tag == null)
+                    {
+                        WatchPointer(container, grid);
+                    }
                     grid.Children.Clear();
                     grid.ColumnDefinitions.Clear();
                     for (int j = 0; j < Columns.Count; j++)
                     {
                         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = Columns[j].Width });
+                        if (Columns[j].CreateCell is Func<FrameworkElement> create)
+                        {
+                            var custom = create();
+                            Grid.SetColumn(custom, j);
+                            grid.Children.Add(custom);
+                            continue;
+                        }
                         var text = new TextBlock
                         {
                             Tag = j,
@@ -376,6 +411,11 @@ namespace WinSonic.Pages.Control
                 for (int j = 0; j < Columns.Count; j++)
                 {
                     var column = Columns[j];
+                    if (grid.Children[j] is IGridTableCell custom)
+                    {
+                        custom.Show(item);
+                        continue;
+                    }
                     var cell = (TextBlock)grid.Children[j];
                     cell.Text = column.Text(item);
                     cell.FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal;
@@ -400,6 +440,36 @@ namespace WinSonic.Pages.Control
             var texts = Columns.Where(c => !c.IsIcon).Select(c => c.Text(item));
             var icons = Columns.Where(c => c.IsIcon && c.Description != null).Select(c => c.Description!(item));
             AutomationProperties.SetName(container, string.Join(", ", texts.Concat(icons).Where(t => !string.IsNullOrEmpty(t))));
+        }
+
+        private static void WatchPointer(ListViewItem container, Grid grid)
+        {
+            // handledEventsToo: the container handles these itself.
+            container.AddHandler(PointerEnteredEvent, new PointerEventHandler((_, e) =>
+                SetHovered(e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch)), true);
+            container.AddHandler(PointerExitedEvent, new PointerEventHandler((_, _) => SetHovered(false)), true);
+            container.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => SetHovered(false)), true);
+
+            void SetHovered(bool value)
+            {
+                foreach (var cell in grid.Children.OfType<IGridTableCell>())
+                {
+                    cell.SetRowHovered(value);
+                }
+            }
+        }
+
+        /// <summary>Whether the element that raised an input event is in a cell that takes the input itself.</summary>
+        private static bool IsForCell(object source, Microsoft.UI.Input.PointerDeviceType device)
+        {
+            for (var element = source as DependencyObject; element is not (null or ListViewItem); element = VisualTreeHelper.GetParent(element))
+            {
+                if (element is IGridTableCell cell)
+                {
+                    return cell.TakesInput(device);
+                }
+            }
+            return false;
         }
 
         /// <summary>The row container under the element that raised an input event.</summary>
@@ -429,12 +499,16 @@ namespace WinSonic.Pages.Control
                 column.Click!(item);
                 return;
             }
+            if (IsForCell(e.OriginalSource, e.PointerDeviceType))
+            {
+                return;
+            }
             RowTapped?.Invoke(this, new RowEvent(item));
         }
 
         private void RowList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
-            if (ClickableColumnFromSource(e.OriginalSource) == null
+            if (ClickableColumnFromSource(e.OriginalSource) == null && !IsForCell(e.OriginalSource, e.PointerDeviceType)
                 && ContainerFromSource(e.OriginalSource) is ListViewItem container
                 && RowList.ItemFromContainer(container) is object item)
             {
@@ -449,6 +523,11 @@ namespace WinSonic.Pages.Control
             {
                 return;
             }
+            ShowMenu(container, item, e.GetPosition(container));
+        }
+
+        private void ShowMenu(ListViewItem container, object item, Windows.Foundation.Point position)
+        {
             // Right-clicking one of several selected rows acts on all of them; any other row acts on its own.
             if (!container.IsSelected)
             {
@@ -467,7 +546,7 @@ namespace WinSonic.Pages.Control
             flyout?.ShowAt(container, new FlyoutShowOptions
             {
                 ShowMode = FlyoutShowMode.Standard,
-                Position = e.GetPosition(container),
+                Position = position,
             });
         }
 
@@ -494,7 +573,15 @@ namespace WinSonic.Pages.Control
             {
                 return;
             }
-            if (e.Key == Windows.System.VirtualKey.Enter && RowList.SelectedItem is object item)
+            bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if ((e.Key == Windows.System.VirtualKey.Application || (e.Key == Windows.System.VirtualKey.F10 && shift))
+                && ContainerFromSource(e.OriginalSource) is ListViewItem focused && RowList.ItemFromContainer(focused) is object focusedItem)
+            {
+                ShowMenu(focused, focusedItem, new(24, focused.ActualHeight));
+                e.Handled = true;
+            }
+            else if (e.Key == Windows.System.VirtualKey.Enter && RowList.SelectedItem is object item)
             {
                 RowDoubleTapped?.Invoke(this, new RowEvent(item));
                 e.Handled = true;

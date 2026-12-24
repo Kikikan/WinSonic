@@ -381,6 +381,15 @@ namespace WinSonic.Model.Api
             return true;
         }
 
+        /// <summary>Rates a song or an album.</summary>
+        /// <param name="rating">1 to 5 stars, or 0 to remove the rating.</param>
+        public static async Task SetRating(Server server, string id, int rating)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(rating);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(rating, 5);
+            await Execute<SubsonicSuccessResponse>(server, "/rest/setRating", [("id", id), ("rating", rating.ToString())]);
+        }
+
         public static async Task<(List<Song>, List<DetailedArtist>, List<Album>)> Search(Server server, string query = "",
             int songCount = 9999, int songOffset = 0,
             int artistCount = 9999, int artistOffset = 0,

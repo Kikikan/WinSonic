@@ -41,6 +41,7 @@ public sealed partial class AlbumListPage : Page
         AlbumListType.newest => "Recently added",
         AlbumListType.frequent => "Most played",
         AlbumListType.recent => "Recently played",
+        AlbumListType.highest => "Highest rated",
         _ => "Albums",
     };
 
@@ -105,7 +106,12 @@ public sealed partial class AlbumListPage : Page
             }
             if (items.Count == 0 && !pager.HasMore)
             {
-                ShowMessage(List == AlbumListType.newest ? "No albums yet" : "Nothing played yet", false);
+                ShowMessage(List switch
+                {
+                    AlbumListType.newest => "No albums yet",
+                    AlbumListType.highest => "No rated albums yet",
+                    _ => "Nothing played yet",
+                }, false);
             }
             return pager.HasMore;
         }

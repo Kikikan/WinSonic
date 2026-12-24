@@ -28,6 +28,10 @@ public partial class SongListViewModel : ObservableObject
     [ObservableProperty]
     private bool _favouritesOnly;
 
+    /// <summary>Whether the server sent an average rating for any of the songs; many servers don't.</summary>
+    [ObservableProperty]
+    private bool _hasAverageRatings;
+
     /// <summary>What playing a song does: play just that song, or the whole shown list starting from it.</summary>
     public GridTableDoubleClickBehavior PlayBehavior { get; set; } = GridTableDoubleClickBehavior.LoadCurrent;
 
@@ -40,6 +44,7 @@ public partial class SongListViewModel : ObservableObject
     public void Load(IEnumerable<Song> songs)
     {
         _all = [.. songs];
+        HasAverageRatings = _all.Any(s => s.AverageRating != null);
         ApplyFilter();
     }
 
@@ -93,6 +98,15 @@ public partial class SongListViewModel : ObservableObject
         if (any && FavouritesOnly)
         {
             ApplyFilter(); // An unfavourited song leaves the favourites list.
+        }
+    }
+
+    /// <summary>Shows a song's new rating (see <see cref="Ratings.Changed"/>). The page calls this while it is shown.</summary>
+    public void Apply(RatingChange change)
+    {
+        foreach (var song in _all.Where(change.ApplyTo))
+        {
+            SongChanged?.Invoke(this, song);
         }
     }
 

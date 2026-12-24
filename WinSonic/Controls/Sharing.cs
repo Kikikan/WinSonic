@@ -15,15 +15,14 @@ namespace WinSonic.Controls
     internal static class Sharing
     {
         /// <summary>Adds "Share…" to the end of a menu, unless the server says that the user may not share.</summary>
-        public static void AddShareItem(this MenuFlyout menu, ApiObject obj, Page page)
+        public static void AddShareItem(this ActionMenu menu, ApiObject obj, Page page)
         {
-            var item = Item("Share…", ShareGlyph, async () => await Share(page.XamlRoot, obj.Server, [obj.Id]));
-            menu.Items.Add(item);
+            var item = menu.Add("Share…", ShareGlyph, async () => await Share(page.XamlRoot, obj.Server, [obj.Id]));
             HideUnlessAllowed(item, obj.Server);
         }
 
         // The menu opens at once. The server is only asked the first time; until it answers, the item is there.
-        private static async void HideUnlessAllowed(MenuFlyoutItem item, Server server)
+        private static async void HideUnlessAllowed(UIElement item, Server server)
         {
             if (!await server.MayShare())
             {

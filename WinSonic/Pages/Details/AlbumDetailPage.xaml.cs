@@ -45,7 +45,7 @@ namespace WinSonic.Pages
         /// <summary>The album's parts that move to and from the page it was opened from.</summary>
         internal AlbumsView? GetAlbum() => DetailedObject == null ? null : new(this,
             new AlbumParts[] { new(DetailedObject.ApiObject, detailedImage, 0, DetailedObject.ListImage, namePanel, titleTextBlock, artistTextBlock, [detailedImage]) },
-            [NoteTextBlock, moreInfoPanel]);
+            [Stars, NoteTextBlock, moreInfoPanel]);
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
@@ -82,6 +82,7 @@ namespace WinSonic.Pages
                 CommandBar.ApiObj = DetailedObject.ApiObject;
                 CommandBar.FavObj = albumObj;
                 CommandBar.IsFavourite = albumObj.IsFavourite;
+                Stars.Item = albumObj;
             }
         }
 
@@ -113,10 +114,17 @@ namespace WinSonic.Pages
                 return;
             }
             SongGridTable.ShowLoading();
+            int? rating = Stars.Item?.Rating;
             try
             {
                 var album = await SubsonicApiHelper.GetAlbum(DetailedObject.ApiObject.Server, DetailedObject.ApiObject.Id);
                 var songs = album?.Song.Select(song => new Song(song, DetailedObject.ApiObject.Server)).ToList() ?? [];
+                // Unless the user rated it meanwhile.
+                if (album != null && Stars.Item is Album rated && rated.Rating == rating)
+                {
+                    rated.Rating = new Album(album, rated.Server).Rating;
+                    Stars.Item = rated;
+                }
                 CommandBar.Songs.Clear();
                 CommandBar.Songs.AddRange(songs);
                 ViewModel.Load(songs);

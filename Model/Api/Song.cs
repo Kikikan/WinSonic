@@ -1,6 +1,6 @@
 ﻿namespace WinSonic.Model.Api
 {
-    public class Song : ApiObject, IFavourite
+    public class Song : ApiObject, IFavourite, IRated
     {
         public string Title { get; private set; }
         public string Album { get; private set; }
@@ -23,6 +23,9 @@
         /// <summary>The year it came out, or null if the server didn't say.</summary>
         public int? Year { get; private set; }
         public bool IsFavourite { get; set; }
+        public int Rating { get; set; }
+        /// <summary>The average of all users' ratings, 1 to 5, or null if there are none or the server didn't say.</summary>
+        public double? AverageRating { get; private set; }
         public int Duration { get; private set; }
         /// <summary>Bitrate of the original file in kbps, or 0 if the server didn't say.</summary>
         public int BitRate { get; private set; }
@@ -46,6 +49,8 @@
             Track = child.Track ?? 0;
             Year = child.Year;
             IsFavourite = child.Starred != null;
+            Rating = Math.Clamp(child.UserRating ?? 0, 0, 5);
+            AverageRating = child.AverageRating > 0 ? child.AverageRating : null;
             Duration = child.Duration ?? 0;
             ContentType = child.ContentType;
             BitRate = child.BitRate ?? 0;

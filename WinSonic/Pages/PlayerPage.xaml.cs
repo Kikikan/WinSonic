@@ -43,6 +43,7 @@ namespace WinSonic.Pages
         {
             var cover = NowPlaying?.Cover;
             NowPlaying = App.Current.Player.NowPlaying;
+            Stars.Item = App.Current.Player.CurrentSong; // None on the radio.
             // Only when it changes: a new track on a station keeps the picture.
             if (NowPlaying?.Cover != cover)
             {
@@ -92,7 +93,7 @@ namespace WinSonic.Pages
 
         private void Grid_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            Image.MaxWidth = e.NewSize.Height - 100;
+            Image.MaxWidth = Math.Max(0, e.NewSize.Height - 140); // Leaves room for the texts and stars.
         }
     }
 }

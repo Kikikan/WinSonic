@@ -23,20 +23,26 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <!-- Smaller than on other pages: the player takes up room that has to be left for the albums. -->
-        <TextBlock Text="Home" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1"/>
+        <TextBlock x:Name="TitleBlock" Text="Home" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1"/>
         <Button x:Name="RefreshButton" HorizontalAlignment="Right" Style="{StaticResource IconButtonStyle}" Click="RefreshButton_Click"
                 AutomationProperties.Name="Refresh" ToolTipService.ToolTip="Refresh">
             <FontIcon Glyph="&#xE72C;" FontSize="16"/>
         </Button>
 
+        <!-- Six cards in two rows of three; the columns and the places in them depend on the page's width, see SetLayout. -->
         <!-- Doesn't scroll: the card is the only player on this page. -->
         <Grid x:Name="FixedPanel" Grid.Row="1" ColumnSpacing="14">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="CardColumn" Width="330"/>
-                <ColumnDefinition x:Name="AddedColumn" Width="*"/>
-            </Grid.ColumnDefinitions>
             <controls:PlayerCard x:Name="Card"/>
-            <controls:AlbumPanel x:Name="AddedPanel" Grid.Column="1" List="newest" Look="Covers" Count="10">
+            <controls:AlbumPanel x:Name="RecentPanel" List="recent" Look="Rows" Count="10" EmptyText="Nothing played yet">
+                <controls:AlbumPanel.Commands>
+                    <Button Tag="{x:Bind RecentPanel}" Style="{StaticResource IconButtonStyle}" Click="SeeAllButton_Click"
+                            AutomationProperties.AutomationId="SeeAllRecentButton"
+                            AutomationProperties.Name="See all: Recently played" ToolTipService.ToolTip="See all: Recently played">
+                        <FontIcon Glyph="&#xE76C;" FontSize="14"/>
+                    </Button>
+                </controls:AlbumPanel.Commands>
+            </controls:AlbumPanel>
+            <controls:AlbumPanel x:Name="AddedPanel" List="newest" Look="Rows" Count="10">
                 <controls:AlbumPanel.Commands>
                     <Button Tag="{x:Bind AddedPanel}" Style="{StaticResource IconButtonStyle}" Click="SeeAllButton_Click"
                             AutomationProperties.AutomationId="SeeAllAddedButton"
@@ -48,15 +54,8 @@
         </Grid>
 
         <ScrollViewer x:Name="Scroller" Grid.Row="2" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" Margin="0 0 -20 0" Padding="0 0 20 0">
-            <!-- The columns and the places in them depend on the page's width; see SetLayout. -->
             <Grid x:Name="ListsPanel" ColumnSpacing="14" RowSpacing="14" Padding="0 0 0 20">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <controls:AlbumPanel x:Name="MostPlayedPanel" List="frequent" Look="Rows" Count="5" EmptyText="Nothing played yet" AreaSizeChanged="Panel_AreaSizeChanged">
+                <controls:AlbumPanel x:Name="MostPlayedPanel" List="frequent" Look="Rows" Count="10" EmptyText="Nothing played yet">
                     <controls:AlbumPanel.Commands>
                         <Button Tag="{x:Bind MostPlayedPanel}" Style="{StaticResource IconButtonStyle}" Click="SeeAllButton_Click"
                                 AutomationProperties.AutomationId="SeeAllMostPlayedButton"
@@ -65,16 +64,16 @@
                         </Button>
                     </controls:AlbumPanel.Commands>
                 </controls:AlbumPanel>
-                <controls:AlbumPanel x:Name="RecentPanel" List="recent" Look="Rows" Count="5" EmptyText="Nothing played yet" AreaSizeChanged="Panel_AreaSizeChanged">
+                <controls:AlbumPanel x:Name="HighestRatedPanel" List="highest" Look="Rows" Count="10" EmptyText="No rated albums yet">
                     <controls:AlbumPanel.Commands>
-                        <Button Tag="{x:Bind RecentPanel}" Style="{StaticResource IconButtonStyle}" Click="SeeAllButton_Click"
-                                AutomationProperties.AutomationId="SeeAllRecentButton"
-                                AutomationProperties.Name="See all: Recently played" ToolTipService.ToolTip="See all: Recently played">
+                        <Button Tag="{x:Bind HighestRatedPanel}" Style="{StaticResource IconButtonStyle}" Click="SeeAllButton_Click"
+                                AutomationProperties.AutomationId="SeeAllHighestRatedButton"
+                                AutomationProperties.Name="See all: Highest rated" ToolTipService.ToolTip="See all: Highest rated">
                             <FontIcon Glyph="&#xE76C;" FontSize="14"/>
                         </Button>
                     </controls:AlbumPanel.Commands>
                 </controls:AlbumPanel>
-                <controls:AlbumPanel x:Name="RandomPanel" Title="Random" List="random" Look="BareCovers" Count="16" AreaSizeChanged="Panel_AreaSizeChanged">
+                <controls:AlbumPanel x:Name="RandomPanel" Title="Random" List="random" Look="BareCovers" Count="30" AreaSizeChanged="RandomPanel_AreaSizeChanged">
                     <controls:AlbumPanel.Commands>
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="SongMixButton" Style="{StaticResource IconButtonStyle}" Click="SongMixButton_Click"

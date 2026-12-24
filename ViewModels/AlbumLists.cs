@@ -13,7 +13,12 @@ public static class AlbumLists
     public static async Task<List<Album>> Load(IReadOnlyList<Server> servers, AlbumListType type, int count)
     {
         var lists = await FromServers(servers, server => GetAlbumList(server, type, count));
-        return [.. Merge(type, lists).Take(count)];
+        var albums = Merge(type, lists);
+        if (type == AlbumListType.highest)
+        {
+            albums.RemoveAll(a => a.Rating == 0); // Some servers list these too, after the rated ones.
+        }
+        return [.. albums.Take(count)];
     }
 
     /// <summary>Puts the lists of several servers in one order. A single server's list stays as it is.</summary>
@@ -29,6 +34,7 @@ public static class AlbumLists
                 AlbumListType.newest => albums.OrderByDescending(a => a.Created),
                 AlbumListType.frequent => albums.OrderByDescending(a => a.PlayCount),
                 AlbumListType.recent => albums.OrderByDescending(a => a.Played),
+                AlbumListType.highest => albums.OrderByDescending(a => a.Rating),
                 AlbumListType.random => albums.Shuffle(),
                 _ => albums,
             };

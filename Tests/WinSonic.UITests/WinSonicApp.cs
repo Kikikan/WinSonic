@@ -237,6 +237,24 @@ public sealed class WinSonicApp : IDisposable
         }
     }
 
+    /// <summary>
+    /// Moves the mouse so that the app notices: FlaUI's own moves only place the cursor, which WinUI ignores until the
+    /// next real mouse input.
+    /// </summary>
+    public static void PointAt(int x, int y)
+    {
+        // More than one, like a real mouse: a single move can go unnoticed.
+        for (int i = 0; i < 4; i++)
+        {
+            FlaUI.Core.Input.Mouse.Position = new System.Drawing.Point(x - 1, y);
+            mouse_event(1, 1, 0, 0, 0); // MOUSEEVENTF_MOVE, one pixel to the right.
+            Thread.Sleep(30);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, int dx, int dy, uint data, nint extraInfo);
+
     /// <summary>Clicks something by the text it shows, e.g. an album's title on the albums page.</summary>
     public void ClickText(string text) => Text(text).Click();
 

@@ -9,6 +9,7 @@
     mc:Ignorable="d"
     xmlns:control="using:WinSonic.Pages.Control"
     xmlns:api="using:WinSonic.Model.Api"
+    xmlns:controls="using:WinSonic.Controls"
     Loaded="CurrentlyPlayingPage_Loaded">
 
     <Grid Margin="36 0 36 0">
@@ -28,6 +29,7 @@
                     <TextBlock Text="{x:Bind NowPlaying.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center"/>
                     <TextBlock Text="{x:Bind NowPlaying.Subtitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"/>
                     <TextBlock Text="{x:Bind NowPlaying.Album, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"/>
+                    <controls:RatingStars x:Name="Stars" HorizontalAlignment="Center" Margin="0 8 0 0"/>
                 </StackPanel>
             </StackPanel>
             <Grid Grid.Column="1">

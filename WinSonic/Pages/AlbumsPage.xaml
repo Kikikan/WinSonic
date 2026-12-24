@@ -43,6 +43,7 @@
                         <RadioMenuFlyoutItem x:Name="NewestRadioItem" Click="RadioItem_Click" Text="Newest" GroupName="OrderByGroup"/>
                         <RadioMenuFlyoutItem x:Name="NameRadioItem" Click="RadioItem_Click" Text="By Name" GroupName="OrderByGroup"/>
                         <RadioMenuFlyoutItem x:Name="ArtistRadioItem" Click="RadioItem_Click" Text="By Artist" GroupName="OrderByGroup"/>
+                        <RadioMenuFlyoutItem x:Name="HighestRatedRadioItem" Click="RadioItem_Click" Text="Highest Rated" GroupName="OrderByGroup"/>
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>

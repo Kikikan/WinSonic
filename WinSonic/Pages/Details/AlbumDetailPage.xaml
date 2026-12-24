@@ -37,6 +37,7 @@
                     <TextBlock x:Name="titleTextBlock" Text="{x:Bind DetailedObject.Title}" Style="{ThemeResource SubheaderTextBlockStyle}" Margin="0 0 0 10" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="artistTextBlock" Text="{x:Bind DetailedObject.Subtitle}" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
+                <controls:RatingStars x:Name="Stars" HorizontalAlignment="Left" Margin="0 8 0 0"/>
                 <TextBlock x:Name="NoteTextBlock" Style="{ThemeResource BodyTextBlockStyle}" Margin="0 10 0 0" TextWrapping="WrapWholeWords" TextTrimming="CharacterEllipsis" TextAlignment="Justify" MaxHeight="220"/>
             </StackPanel>
         </Grid>

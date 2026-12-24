@@ -15,7 +15,8 @@ namespace FakeSubsonic;
 /// <param name="TrackGain">ReplayGain in dB, like <paramref name="AlbumGain"/>.</param>
 public record FakeSong(string Id, string Title, string Artist = "Test Artist", string Album = "Test Album", int Duration = 180,
     int BitRate = 0, string? Genre = null, string? FeaturedArtist = null,
-    double Tone = 0, bool Flac = false, double? TrackGain = null, double? AlbumGain = null, int? Year = null);
+    double Tone = 0, bool Flac = false, double? TrackGain = null, double? AlbumGain = null, int? Year = null,
+    double? AverageRating = null);
 
 /// <summary>A radio station in the server's list.</summary>
 public record FakeStation(string Id, string Name, string StreamUrl, string? HomePageUrl = null);
@@ -63,6 +64,9 @@ public sealed class FakeSubsonicServer : IDisposable
 
     /// <summary>Refuse to change stations, as for a user who isn't an administrator.</summary>
     public bool StationsNeedAdmin { get; set; }
+
+    /// <summary>Song or album id → the user's rating, 1 to 5.</summary>
+    public ConcurrentDictionary<string, int> Ratings { get; } = new();
 
     /// <summary>The public links; null for a server without sharing, which answers with 501 like Navidrome.</summary>
     public List<FakeShare>? Shares { get; set; } = [];
@@ -332,12 +336,36 @@ public sealed class FakeSubsonicServer : IDisposable
             case "getTranscodeDecision":
                 WriteJson(context, "ok", new() { ["transcodeDecision"] = TranscodeDecision(body) });
                 return;
+            case "setRating":
+                SetRating(context, query);
+                return;
             case "getCoverArt":
                 context.Response.StatusCode = 404;
                 return;
         }
         WriteJson(context, "ok", Body(endpoint, query));
     }
+
+    private void SetRating(HttpListenerContext context, NameValueCollection query)
+    {
+        int rating = Int("rating", query, -1);
+        if (query["id"] is not string id || rating is < 0 or > 5)
+        {
+            WriteJson(context, "failed", Failed(10, "Required parameter is missing"));
+            return;
+        }
+        if (rating == 0)
+        {
+            Ratings.TryRemove(id, out _);
+        }
+        else
+        {
+            Ratings[id] = rating;
+        }
+        WriteJson(context, "ok", []);
+    }
+
+    private int? RatingOf(string id) => Ratings.TryGetValue(id, out int rating) ? rating : null;
 
     private void HandlePlayQueue(HttpListenerContext context, string endpoint, NameValueCollection query)
     {
@@ -558,6 +586,7 @@ public sealed class FakeSubsonicServer : IDisposable
             ["albumList2"] = new JsonObject
             {
                 ["album"] = Array(Albums.Where(a => query["type"] != "byGenre" || a.Any(s => s.Genre == query["genre"]))
+                    .OrderByDescending(a => query["type"] == "highest" ? RatingOf(a.Key.Id) ?? 0 : 0)
                     .Skip(Int("offset", query, 0)).Take(Int("size", query, 10)).Select(AlbumJson)),
             },
         },
@@ -661,12 +690,12 @@ public sealed class FakeSubsonicServer : IDisposable
     private IEnumerable<IGrouping<(string Id, string Artist, string Album), FakeSong>> Albums =>
         Songs.GroupBy(s => (AlbumId(s), s.Artist, s.Album));
 
-    private static JsonObject SongJson(FakeSong song) => new()
+    private JsonObject SongJson(FakeSong song) => new()
     {
         ["artists"] = song.FeaturedArtist == null ? null : Array(new[] { song.Artist, song.FeaturedArtist }
             .Select(name => new JsonObject { ["id"] = ArtistId(name), ["name"] = name })),
         ["bitRate"] = song.BitRate > 0 ? song.BitRate : null,
-        ["id"] = song.Id, ["isDir"] = false, ["title"] = song.Title,
+        ["id"] = song.Id, ["userRating"] = RatingOf(song.Id), ["averageRating"] = song.AverageRating, ["isDir"] = false, ["title"] = song.Title,
         ["artist"] = song.FeaturedArtist == null ? song.Artist : $"{song.Artist} feat. {song.FeaturedArtist}", ["album"] = song.Album,
         ["artistId"] = ArtistId(song.Artist), ["albumId"] = AlbumId(song), ["played"] = "",
         ["genre"] = song.Genre, ["year"] = song.Year, ["duration"] = song.Duration, ["coverArt"] = song.Id, ["contentType"] = song.Flac ? "audio/flac" : "audio/wav", ["suffix"] = song.Flac ? "flac" : "wav",
@@ -674,9 +703,9 @@ public sealed class FakeSubsonicServer : IDisposable
     };
 
     // Like some real servers, "played" is "" for something never played instead of being left out.
-    private static JsonObject AlbumJson(IGrouping<(string Id, string Artist, string Album), FakeSong> album) => new()
+    private JsonObject AlbumJson(IGrouping<(string Id, string Artist, string Album), FakeSong> album) => new()
     {
-        ["id"] = album.Key.Id, ["name"] = album.Key.Album, ["artist"] = album.Key.Artist, ["artistId"] = ArtistId(album.Key.Artist),
+        ["id"] = album.Key.Id, ["userRating"] = RatingOf(album.Key.Id), ["name"] = album.Key.Album, ["artist"] = album.Key.Artist, ["artistId"] = ArtistId(album.Key.Artist),
         ["coverArt"] = album.Key.Id, ["songCount"] = album.Count(), ["duration"] = album.Sum(s => s.Duration),
         ["created"] = "2025-01-02T03:04:05.123Z", ["played"] = "",
     };

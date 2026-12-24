@@ -1,11 +1,12 @@
 ﻿namespace WinSonic.Model.Api
 {
-    public class Album : ApiObject, IFavourite
+    public class Album : ApiObject, IFavourite, IRated
     {
         public string Title { get; private set; }
         public string Artist { get; private set; }
         public Uri CoverImageUrl { get; private set; }
         public bool IsFavourite { get; set; }
+        public int Rating { get; set; }
         /// <summary>How often it was played, or null if the server didn't say.</summary>
         public int? PlayCount { get; init; }
         /// <summary>When it was last played, or null if never or the server didn't say.</summary>
@@ -25,6 +26,7 @@
 
         public Album(AlbumID3 album, Server server) : this(album.Id, album.Name, album.Artist ?? "", album.Starred != null, server)
         {
+            Rating = Math.Clamp(album.UserRating ?? 0, 0, 5);
             PlayCount = album.PlayCount;
             Played = album.Played;
             // Required by the contract, so a missing one is read as the earliest date.

@@ -117,7 +117,7 @@ namespace WinSonic.Pages
             if (link.HasSongs)
             {
                 menu.Items.Add(Item("Play Now", PlayGlyph, async () => SongCollectionMenu.PlayNow(await SubsonicApiHelper.GetSongs(link))));
-                menu.Items.Add(Item("Add to Queue", AddToQueueGlyph, async () => SongCollectionMenu.AddToQueue(await SubsonicApiHelper.GetSongs(link))));
+                menu.Items.Add(Item("Add to Queue", AddToQueueIcon(), async () => SongCollectionMenu.AddToQueue(await SubsonicApiHelper.GetSongs(link))));
                 menu.Items.Add(new MenuFlyoutSeparator());
             }
             if (allowed.Contains(link.Server))

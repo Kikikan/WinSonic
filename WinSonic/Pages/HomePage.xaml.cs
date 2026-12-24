@@ -14,7 +14,7 @@ using WinSonic.ViewModels;
 namespace WinSonic.Pages
 {
     /// <summary>
-    /// The first page: the player as a card, the start of some album lists, and random mixes. The window's player bar is
+    /// The first page: the player as a card, the start of some album lists, and random mixes, as a grid of six cards. The window's player bar is
     /// hidden while this page is open.
     /// </summary>
     public sealed partial class HomePage : Page
@@ -39,7 +39,8 @@ namespace WinSonic.Pages
             AddedPanel.Title = AlbumListPage.GetTitle(AddedPanel.List);
             MostPlayedPanel.Title = AlbumListPage.GetTitle(MostPlayedPanel.List);
             RecentPanel.Title = AlbumListPage.GetTitle(RecentPanel.List);
-            foreach (var panel in (AlbumPanel[])[AddedPanel, MostPlayedPanel, RecentPanel, RandomPanel])
+            HighestRatedPanel.Title = AlbumListPage.GetTitle(HighestRatedPanel.List);
+            foreach (var panel in (AlbumPanel[])[AddedPanel, MostPlayedPanel, RecentPanel, RandomPanel, HighestRatedPanel])
             {
                 panel.AlbumClick += (_, album) =>
                 {
@@ -48,6 +49,13 @@ namespace WinSonic.Pages
                 };
             }
             ShowDecades();
+            Ratings.Changed += async (_, change) =>
+            {
+                if (change.IsAlbum && loaded)
+                {
+                    await HighestRatedPanel.Load();
+                }
+            };
             servers.ServerChanged += async (_, _) => await Refresh();
         }
 
@@ -56,7 +64,7 @@ namespace WinSonic.Pages
         /// <summary>The parts of a list's albums that move to and from its own page.</summary>
         internal AlbumsView? GetAlbums(SubsonicApiHelper.AlbumListType list)
         {
-            AlbumPanel[] panels = [AddedPanel, MostPlayedPanel, RecentPanel];
+            AlbumPanel[] panels = [AddedPanel, MostPlayedPanel, RecentPanel, HighestRatedPanel];
             return GetAlbums(panels.FirstOrDefault(p => p.List == list));
         }
 
@@ -77,7 +85,7 @@ namespace WinSonic.Pages
             else if (!servers.ActiveServers.IsEmpty)
             {
                 // What was played meanwhile. The random albums stay: the user may be coming back for one of them.
-                await Task.WhenAll(MostPlayedPanel.Load(), RecentPanel.Load());
+                await Task.WhenAll(MostPlayedPanel.Load(), RecentPanel.Load(), HighestRatedPanel.Load());
             }
         }
 
@@ -95,7 +103,7 @@ namespace WinSonic.Pages
             {
                 return;
             }
-            await Task.WhenAll(AddedPanel.Load(), MostPlayedPanel.Load(), RecentPanel.Load(), RandomPanel.Load());
+            await Task.WhenAll(AddedPanel.Load(), MostPlayedPanel.Load(), RecentPanel.Load(), RandomPanel.Load(), HighestRatedPanel.Load());
             if (refresh == refreshes)
             {
                 FindDecades(); // After what the user is looking at.
@@ -118,15 +126,11 @@ namespace WinSonic.Pages
         {
             SetLayout(e.NewSize.Width switch
             {
-                >= 780 => Arrangement.Wide,
+                >= 840 => Arrangement.Wide,
                 >= 520 => Arrangement.TwoColumns,
                 _ => Arrangement.OneColumn,
             });
-            // The first row doesn't scroll, so in a wide but low window its covers must not push out the lists. What is
-            // taken off is the page's title, the panel's own, and the texts below both rows of covers.
-            AddedPanel.MaxTileWidth = arrangement == Arrangement.Wide
-                ? Math.Clamp(((e.NewSize.Height - 60) * 0.55 - 74) / 2 - 44, 72, 160)
-                : 160;
+            FitCards(e.NewSize);
         }
 
         private void SetLayout(Arrangement value)
@@ -138,70 +142,101 @@ namespace WinSonic.Pages
             arrangement = value;
             bool wide = value == Arrangement.Wide;
             Card.SetLayout(beside: wide, narrow: value == Arrangement.OneColumn);
-            CardColumn.Width = wide ? new GridLength(330) : new GridLength(1, GridUnitType.Star);
-            AddedColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            FixedPanel.ColumnSpacing = wide ? 14 : 0;
 
-            // Beside the card there, and scrolling with the lists otherwise.
+            // Beside the card there, and scrolling with the other lists otherwise. The Tab key follows this order.
             Panel parent = wide ? FixedPanel : ListsPanel;
-            if (AddedPanel.Parent != parent)
+            if (RecentPanel.Parent != parent)
             {
-                ((Panel)AddedPanel.Parent).Children.Remove(AddedPanel);
-                parent.Children.Insert(wide ? 1 : 0, AddedPanel); // The Tab key follows this order.
+                int index = wide ? 1 : 0;
+                foreach (var panel in (AlbumPanel[])[RecentPanel, AddedPanel])
+                {
+                    ((Panel)panel.Parent).Children.Remove(panel);
+                    parent.Children.Insert(index++, panel);
+                }
             }
 
-            int columns = wide ? 3 : value == Arrangement.TwoColumns ? 2 : 1;
-            ListsPanel.ColumnDefinitions.Clear();
-            for (int i = 0; i < columns; i++)
+            if (wide)
             {
-                ListsPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Arrange(FixedPanel, 3, [Card, RecentPanel, AddedPanel]);
+                Arrange(ListsPanel, 3, [MostPlayedPanel, HighestRatedPanel, RandomPanel]);
             }
-            switch (value)
+            else
             {
-                case Arrangement.Wide:
-                    Place(AddedPanel, 0, 1);
-                    Place(MostPlayedPanel, 0, 0);
-                    Place(RecentPanel, 0, 1);
-                    Place(RandomPanel, 0, 2);
-                    break;
-                case Arrangement.TwoColumns:
-                    Place(AddedPanel, 0, 0, span: 2);
-                    Place(MostPlayedPanel, 1, 0);
-                    Place(RecentPanel, 1, 1);
-                    Place(RandomPanel, 2, 0, span: 2);
-                    break;
-                default:
-                    Place(AddedPanel, 0, 0);
-                    Place(MostPlayedPanel, 1, 0);
-                    Place(RecentPanel, 2, 0);
-                    Place(RandomPanel, 3, 0);
-                    break;
+                Arrange(FixedPanel, 1, [Card]);
+                Arrange(ListsPanel, value == Arrangement.TwoColumns ? 2 : 1,
+                    [RecentPanel, AddedPanel, MostPlayedPanel, HighestRatedPanel, RandomPanel]);
             }
-            FitRandomAlbums();
 
-            static void Place(FrameworkElement panel, int row, int column, int span = 1)
+            // Row by row, in equal columns. A last one that is alone in its row takes all of it.
+            static void Arrange(Grid grid, int columns, FrameworkElement[] cards)
             {
-                Grid.SetRow(panel, row);
-                Grid.SetColumn(panel, column);
-                Grid.SetColumnSpan(panel, span);
+                grid.ColumnDefinitions.Clear();
+                grid.RowDefinitions.Clear();
+                for (int i = 0; i < columns; i++)
+                {
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                }
+                for (int i = 0; i < cards.Length; i++)
+                {
+                    if (i % columns == 0)
+                    {
+                        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    }
+                    Grid.SetRow(cards[i], i / columns);
+                    Grid.SetColumn(cards[i], i % columns);
+                    Grid.SetColumnSpan(cards[i], i == cards.Length - 1 ? columns - i % columns : 1);
+                }
             }
         }
 
-        private void Panel_AreaSizeChanged(object? sender, EventArgs e) => FitRandomAlbums();
+        /// <summary>
+        /// Makes all six cards equally high, so that both rows fill the page, and shows as many albums as fit in them.
+        /// </summary>
+        private void FitCards(Windows.Foundation.Size page)
+        {
+            double height = 0;
+            int rows = 5;
+            if (arrangement == Arrangement.Wide)
+            {
+                // Without the page's title, the gaps and the space at its top and bottom.
+                height = Math.Clamp((page.Height - TitleBlock.ActualHeight - 2 * 14 - 34) / 2,
+                    AlbumPanel.GetHeight(5), AlbumPanel.GetHeight(MostPlayedPanel.Count));
+                rows = AlbumPanel.GetRows(height);
+            }
+            // Not the height itself, so that larger text still fits.
+            foreach (var card in (FrameworkElement[])[Card, RecentPanel, AddedPanel, MostPlayedPanel, HighestRatedPanel, RandomPanel])
+            {
+                card.MinHeight = height;
+            }
+            foreach (var panel in (AlbumPanel[])[RecentPanel, AddedPanel, MostPlayedPanel, HighestRatedPanel])
+            {
+                panel.MaxTiles = rows;
+            }
+            FitRandomAlbums();
+        }
 
-        /// <summary>Beside the lists, shows as many whole rows of random albums as fit without making the panels higher.</summary>
+        private void RandomPanel_AreaSizeChanged(object? sender, EventArgs e) => FitRandomAlbums();
+
+        /// <summary>Shows whole rows of random albums, with as many columns as fill the card best.</summary>
         private void FitRandomAlbums()
         {
-            const int columns = 4;
             const double spacing = 8;
-            double cover = (RandomPanel.AreaSize.Width - (columns - 1) * spacing) / columns;
-            if (arrangement != Arrangement.Wide || cover <= 0)
+            double width = RandomPanel.AreaWidth;
+            if (arrangement != Arrangement.Wide || width <= 0)
             {
-                RandomPanel.MaxTiles = RandomPanel.Count;
+                RandomPanel.Columns = arrangement == Arrangement.TwoColumns ? 8 : 4;
+                RandomPanel.MaxTiles = 16;
                 return;
             }
-            double height = Math.Max(MostPlayedPanel.AreaSize.Height, RecentPanel.AreaSize.Height);
-            RandomPanel.MaxTiles = columns * Math.Max(1, (int)((height + spacing) / (cover + spacing)));
+            double height = AlbumPanel.GetAreaHeight(RandomPanel.MinHeight);
+            var (columns, rows, _) = Enumerable.Range(3, 3).Select(columns =>
+            {
+                double tile = (width - (columns - 1) * spacing) / columns + spacing;
+                int rows = Math.Max(1, (int)((height + spacing) / tile));
+                return (columns, rows, Unused: Math.Abs(height + spacing - rows * tile));
+            }).MinBy(fit => fit.Unused);
+            RandomPanel.Columns = columns;
+            RandomPanel.MaxTiles = columns * rows;
         }
 
         private async void SongMixButton_Click(object sender, RoutedEventArgs e) =>

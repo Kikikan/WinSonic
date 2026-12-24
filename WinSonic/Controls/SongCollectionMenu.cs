@@ -15,18 +15,19 @@ namespace WinSonic.Controls
     public static class SongCollectionMenu
     {
         /// <param name="songs">Loads the songs. Called only when a command needs them, so the menu opens at once.</param>
-        public static MenuFlyout Create(IFavourite obj, ApiObject apiObj, Func<Task<List<Song>>> songs, Page page, InfoWithPicture picture)
+        public static ActionMenu Create(IFavourite obj, ApiObject apiObj, Func<Task<List<Song>>> songs, Page page, InfoWithPicture picture)
         {
-            var menu = new MenuFlyout();
-            menu.Items.Add(Item("Play Now", PlayGlyph, async () => PlayNow(await songs())));
-            menu.Items.Add(Item("Play Next", PlayNextGlyph, async () => PlayNext(await songs())));
-            menu.Items.Add(Item("Add to Queue", AddToQueueGlyph, async () => AddToQueue(await songs())));
-            menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(obj.IsFavourite
-                ? Item("Remove from Favourites", FilledHeartGlyph, () => Favourite(obj, apiObj, picture))
-                : Item("Add to Favourites", HeartGlyph, () => Favourite(obj, apiObj, picture)));
-            menu.Items.Add(Item("Add to Playlist…", AddToPlaylistGlyph, async () => await AddToPlaylist(await songs(), page)));
-            menu.Items.Add(Item("Download", DownloadGlyph, async () => Download(await songs(), obj, apiObj)));
+            var menu = new ActionMenu();
+            menu.AddMain("Play Now", PlayGlyph, async () => PlayNow(await songs()));
+            menu.AddMain("Play Next", PlayNextIcon(), async () => PlayNext(await songs()));
+            menu.AddMain("Add to Queue", AddToQueueIcon(), async () => AddToQueue(await songs()));
+            menu.AddFavourite(obj.IsFavourite, () => Favourite(obj, apiObj, picture));
+            if (obj is IRated rated)
+            {
+                menu.AddRating(rated);
+            }
+            menu.Add("Add to Playlist…", AddToPlaylistGlyph, async () => await AddToPlaylist(await songs(), page));
+            menu.Add("Download", DownloadGlyph, async () => Download(await songs(), obj, apiObj));
             if (obj is Album) // The API can't share artists.
             {
                 menu.AddShareItem(apiObj, page);
@@ -35,14 +36,14 @@ namespace WinSonic.Controls
         }
 
         /// <summary>The right-click menu of a genre.</summary>
-        public static MenuFlyout Create(MusicGenre genre)
+        public static ActionMenu Create(MusicGenre genre)
         {
-            var menu = new MenuFlyout();
-            menu.Items.Add(Item("Play Now", PlayGlyph, async () => PlayNow(await genre.GetSongs())));
-            menu.Items.Add(Item("Shuffle Play", ShuffleGlyph, async () => ShufflePlay(await genre.GetSongs())));
-            menu.Items.Add(Item("Play Next", PlayNextGlyph, async () => PlayNext(await genre.GetSongs())));
-            menu.Items.Add(Item("Add to Queue", AddToQueueGlyph, async () => AddToQueue(await genre.GetSongs())));
-            menu.Items.Add(Item("Download", DownloadGlyph, async () => App.Current.Download(await genre.GetSongs())));
+            var menu = new ActionMenu();
+            menu.AddMain("Play Now", PlayGlyph, async () => PlayNow(await genre.GetSongs()));
+            menu.AddMain("Shuffle Play", ShuffleGlyph, async () => ShufflePlay(await genre.GetSongs()));
+            menu.AddMain("Play Next", PlayNextIcon(), async () => PlayNext(await genre.GetSongs()));
+            menu.AddMain("Add to Queue", AddToQueueIcon(), async () => AddToQueue(await genre.GetSongs()));
+            menu.Add("Download", DownloadGlyph, async () => App.Current.Download(await genre.GetSongs()));
             return menu;
         }
 

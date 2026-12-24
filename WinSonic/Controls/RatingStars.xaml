@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="WinSonic.Controls.RatingStars"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <RatingControl x:Name="stars" AutomationProperties.Name="Rating" AutomationProperties.AutomationId="RatingStars" ValueChanged="Stars_ValueChanged">
+        <RatingControl.Resources>
+            <ResourceDictionary>
+                <!-- By default, pointing at the stars of something unrated barely shows. High contrast keeps its own color. -->
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Light">
+                        <StaticResource x:Key="RatingControlPointerOverPlaceholderForeground" ResourceKey="AccentFillColorDefaultBrush"/>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Dark">
+                        <StaticResource x:Key="RatingControlPointerOverPlaceholderForeground" ResourceKey="AccentFillColorDefaultBrush"/>
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+        </RatingControl.Resources>
+    </RatingControl>
+</UserControl>

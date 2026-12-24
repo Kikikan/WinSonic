@@ -83,6 +83,22 @@ public sealed class SongStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Downloaded_song_shows_a_rating_given_later_even_after_a_restart()
+    {
+        _store.Download([(await Songs())[0]]);
+        await Settled();
+        EventHandler<RatingChange> apply = (_, change) => _store.Apply(change);
+        Ratings.Changed += apply;
+
+        await Ratings.Set((await Songs())[0], 4); // Another copy, as on another page.
+        Ratings.Changed -= apply;
+
+        Assert.Equal(4, Assert.Single(_store.GetDownloads()).Rating);
+        await Restart();
+        Assert.Equal(4, Assert.Single(_store.GetDownloads()).Rating);
+    }
+
+    [Fact]
     public async Task Server_converts_downloads_to_the_download_quality_whatever_the_streaming_quality_is()
     {
         _fake.Extensions = new() { ["transcoding"] = [1] };

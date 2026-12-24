@@ -76,6 +76,7 @@ namespace WinSonic
                     Window.ShowNotice($"{Count(status.Failed)} not downloaded. {DescribeError(status.Error)}", "Downloads");
                 }
             });
+            Ratings.Changed += (_, change) => songs.Apply(change);
             return songs;
         }
 

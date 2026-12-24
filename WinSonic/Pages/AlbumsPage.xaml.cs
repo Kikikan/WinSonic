@@ -34,6 +34,7 @@ namespace WinSonic.Pages
             InitializeComponent();
             NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
             OrderBy = roamingSettings.AlbumSettings.OrderBy;
+            Ratings.Changed += (_, change) => albums.ForEach(album => change.ApplyTo(album));
             if (Application.Current is App app)
             {
                 app.RoamingSettings.ServerSettings.ServerChanged += ServerSettings_ServerChanged;
@@ -119,6 +120,9 @@ namespace WinSonic.Pages
                     case SubsonicApiHelper.AlbumListType.alphabeticalByArtist:
                         ArtistRadioItem.IsChecked = true;
                         break;
+                    case SubsonicApiHelper.AlbumListType.highest:
+                        HighestRatedRadioItem.IsChecked = true;
+                        break;
                     default:
                         throw new NotImplementedException();
                 }
@@ -153,6 +157,10 @@ namespace WinSonic.Pages
             else if (NameRadioItem.IsChecked)
             {
                 OrderBy = SubsonicApiHelper.AlbumListType.alphabeticalByName;
+            }
+            else if (HighestRatedRadioItem.IsChecked)
+            {
+                OrderBy = SubsonicApiHelper.AlbumListType.highest;
             }
             else
             {

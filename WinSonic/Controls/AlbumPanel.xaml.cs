@@ -15,9 +15,7 @@ namespace WinSonic.Controls
 {
     public enum AlbumPanelLook
     {
-        /// <summary>Covers with title and artist, five across.</summary>
-        Covers,
-        /// <summary>Only covers, four across.</summary>
+        /// <summary>Only covers, side by side.</summary>
         BareCovers,
         /// <summary>A row for each album.</summary>
         Rows,
@@ -26,8 +24,10 @@ namespace WinSonic.Controls
     /// <summary>A panel of the home page with the start of an album list. It loads itself, and says so if that fails.</summary>
     public sealed partial class AlbumPanel : UserControl
     {
-        // As high as five rows, so that a short list or a message leaves the panels beside it their room.
-        private const double RowsHeight = 5 * 46 + 4 * 4;
+        private const double RowHeight = 46;
+        private const double RowSpacing = 4;
+        // What the panel has around the albums: its title, the gap below that, and its padding and border.
+        private const double FrameHeight = 32 + 8 + 24 + 2;
 
         private readonly ObservableCollection<AlbumTile> shown = [];
         private List<AlbumTile> tiles = [];
@@ -35,13 +35,27 @@ namespace WinSonic.Controls
         private int loads;
         private AlbumPanelLook look;
         private int maxTiles = int.MaxValue;
-        private double maxTileWidth = double.PositiveInfinity;
+        private int columns = 4;
 
         public AlbumPanel()
         {
             InitializeComponent();
             Tiles.ItemsSource = shown;
+            Ratings.Changed += (_, change) => tiles.ForEach(tile => change.ApplyTo(tile.Album));
         }
+
+        public static Visibility ShowIfAny(string text) => text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>How high a panel is with this many rows of albums.</summary>
+        public static double GetHeight(int rows) => FrameHeight + rows * (RowHeight + RowSpacing) - RowSpacing;
+
+        /// <summary>How many rows of albums fit in a panel of this height.</summary>
+        public static int GetRows(double height) => (int)((GetAreaHeight(height) + RowSpacing) / (RowHeight + RowSpacing));
+
+        /// <summary>How much of a panel's height is there for the albums.</summary>
+        public static double GetAreaHeight(double height) => height - FrameHeight;
+
+        public static Visibility ShowIfNone(string text) => text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
 
         public string Title { get => TitleText.Text; set => TitleText.Text = value; }
 
@@ -61,15 +75,10 @@ namespace WinSonic.Controls
             set
             {
                 look = value;
-                string name = value switch
-                {
-                    AlbumPanelLook.Covers => "Cover",
-                    AlbumPanelLook.BareCovers => "BareCover",
-                    _ => "Row",
-                };
+                string name = value == AlbumPanelLook.BareCovers ? "BareCover" : "Row";
                 Tiles.ItemTemplate = (DataTemplate)Resources[name + "Template"];
                 Tiles.ItemsPanel = (ItemsPanelTemplate)Resources[name + "PanelTemplate"];
-                Area.MinHeight = value == AlbumPanelLook.Rows ? RowsHeight : 120;
+                Area.MinHeight = value == AlbumPanelLook.Rows ? GetAreaHeight(GetHeight(5)) : 120;
             }
         }
 
@@ -87,21 +96,22 @@ namespace WinSonic.Controls
             }
         }
 
-        public double MaxTileWidth
+        /// <summary>How many bare covers are side by side.</summary>
+        public int Columns
         {
-            get => maxTileWidth;
+            get => columns;
             set
             {
-                maxTileWidth = value;
-                if (Tiles.ItemsPanelRoot is TilePanel panel)
+                columns = value;
+                if (look == AlbumPanelLook.BareCovers && Tiles.ItemsPanelRoot is TilePanel panel && panel.Columns != value)
                 {
-                    panel.MaxTileWidth = value;
+                    panel.Columns = value;
                 }
             }
         }
 
-        /// <summary>The size that the albums, or the message in their place, take up.</summary>
-        public Windows.Foundation.Size AreaSize => new(Area.ActualWidth, Area.ActualHeight);
+        /// <summary>The width that the albums share.</summary>
+        public double AreaWidth => Area.ActualWidth;
 
         /// <summary>The loaded albums as the full list shows them.</summary>
         internal IReadOnlyList<InfoWithPicture> Pictures => tiles.Select(t => t.Picture).ToList();
@@ -130,7 +140,7 @@ namespace WinSonic.Controls
 
         private void Area_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            MaxTileWidth = maxTileWidth; // There was no panel to give it to before the first layout.
+            Columns = columns; // There was no panel to give it to before the first layout.
             AreaSizeChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -180,6 +190,7 @@ namespace WinSonic.Controls
         private bool IsSame(List<AlbumTile> loaded) => loaded.Count == tiles.Count && loaded.Zip(tiles).All(pair =>
             pair.First.Album.Server == pair.Second.Album.Server && pair.First.Album.Id == pair.Second.Album.Id
             && pair.First.Album.IsFavourite == pair.Second.Album.IsFavourite
+            && pair.First.Album.Rating == pair.Second.Album.Rating
             && pair.First.Name == pair.Second.Name && pair.First.Detail == pair.Second.Detail);
 
         private void ShowTiles()

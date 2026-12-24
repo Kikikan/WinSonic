@@ -7,12 +7,12 @@
     Loaded="PlayerCard_Loaded"
     Unloaded="PlayerCard_Unloaded">
 
-    <Grid x:Name="Outline" Padding="14 12" CornerRadius="8" BorderThickness="1"
+    <Grid x:Name="Outline" Padding="14 10 14 14" CornerRadius="8" BorderThickness="1"
           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-        <Grid x:Name="Body" RowSpacing="10" VerticalAlignment="Top">
+        <Grid x:Name="Body" RowSpacing="10" SizeChanged="Body_SizeChanged">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <TextBlock x:Name="HeadingText" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.HeadingLevel="Level2"

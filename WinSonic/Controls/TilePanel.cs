@@ -11,31 +11,16 @@ namespace WinSonic.Controls
     {
         private int _columns = 1;
         private double _spacing;
-        private double _maxTileWidth = double.PositiveInfinity;
 
         public int Columns { get => _columns; set { _columns = Math.Max(1, value); InvalidateMeasure(); } }
         public double Spacing { get => _spacing; set { _spacing = value; InvalidateMeasure(); } }
-
-        /// <summary>Tiles don't get wider than this; wider columns leave room between them.</summary>
-        public double MaxTileWidth
-        {
-            get => _maxTileWidth;
-            set
-            {
-                if (_maxTileWidth != value)
-                {
-                    _maxTileWidth = value;
-                    InvalidateMeasure();
-                }
-            }
-        }
 
         private double GetColumnWidth(double width) => Math.Max(0, (width - Spacing * (Columns - 1)) / Columns);
 
         protected override Size MeasureOverride(Size availableSize)
         {
             double width = double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width;
-            var tile = new Size(Math.Min(GetColumnWidth(width), MaxTileWidth), double.PositiveInfinity);
+            var tile = new Size(GetColumnWidth(width), double.PositiveInfinity);
             foreach (var child in Children)
             {
                 child.Measure(tile);
@@ -53,7 +38,7 @@ namespace WinSonic.Controls
                 double height = row.Max(c => c.DesiredSize.Height);
                 for (int i = 0; i < row.Length; i++)
                 {
-                    row[i].Arrange(new Rect(i * (column + Spacing), y, Math.Min(column, MaxTileWidth), height));
+                    row[i].Arrange(new Rect(i * (column + Spacing), y, column, height));
                 }
                 y += height + Spacing;
             }

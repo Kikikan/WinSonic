@@ -16,24 +16,6 @@
             <Setter Property="VerticalContentAlignment" Value="Top"/>
         </Style>
 
-        <DataTemplate x:Key="CoverTemplate" x:DataType="model:AlbumTile">
-            <Button Style="{StaticResource TileButtonStyle}" AutomationProperties.Name="{x:Bind Name}" Click="Tile_Click" RightTapped="Tile_RightTapped">
-                <StackPanel>
-                    <local:SquarePanel>
-                        <Grid x:Name="Cover" CornerRadius="4" Background="{ThemeResource ControlFillColorSecondaryBrush}">
-                            <FontIcon Glyph="&#xE93C;" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-                            <Image Stretch="Uniform" Source="{x:Bind Picture.ListImage}"/>
-                        </Grid>
-                    </local:SquarePanel>
-                    <StackPanel x:Name="Info" Margin="0 4 0 0">
-                        <TextBlock x:Name="TitleBlock" Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="ArtistBlock" Text="{x:Bind Artist}" Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                </StackPanel>
-            </Button>
-        </DataTemplate>
-
         <DataTemplate x:Key="BareCoverTemplate" x:DataType="model:AlbumTile">
             <Button Style="{StaticResource TileButtonStyle}" AutomationProperties.Name="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Name}"
                     Click="Tile_Click" RightTapped="Tile_RightTapped">
@@ -63,15 +45,15 @@
                         <TextBlock x:Name="ArtistBlock" Text="{x:Bind Artist}" Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{x:Bind Detail}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                    <TextBlock Grid.Column="2" Text="{x:Bind Detail}" Visibility="{x:Bind local:AlbumPanel.ShowIfNone(Stars)}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Grid.Column="2" Text="{x:Bind Stars}" Visibility="{x:Bind local:AlbumPanel.ShowIfAny(Stars)}" VerticalAlignment="Center" FontSize="12"
+                               FontFamily="{ThemeResource SymbolThemeFontFamily}" Foreground="{ThemeResource AccentFillColorDefaultBrush}"
+                               AutomationProperties.AccessibilityView="Raw"/>
                 </Grid>
             </Button>
         </DataTemplate>
 
-        <ItemsPanelTemplate x:Key="CoverPanelTemplate">
-            <local:TilePanel Columns="5" Spacing="10"/>
-        </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="BareCoverPanelTemplate">
             <local:TilePanel Columns="4" Spacing="8"/>
         </ItemsPanelTemplate>

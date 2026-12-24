@@ -812,6 +812,23 @@ public sealed class SongStore
         }
     }
 
+    /// <summary>Keeps a song's new rating with its file, for when it is listed again.</summary>
+    public void Apply(RatingChange change)
+    {
+        lock (_lock)
+        {
+            var rated = _items.Where(i => i.Value.Song.Id == change.Id && ToSong(i.Value.Song) is Song song && change.ApplyTo(song)).ToList();
+            foreach (var (key, item) in rated)
+            {
+                _items[key] = item with { Song = item.Song with { Rating = change.Rating } };
+            }
+            if (rated.Count > 0)
+            {
+                Save();
+            }
+        }
+    }
+
     // Call with the lock held.
     private Song? ToSong(SavedSong saved)
     {

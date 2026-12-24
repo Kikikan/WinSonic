@@ -136,6 +136,13 @@ namespace WinSonic.Player
             _list = CreateList();
             MediaPlayer.AudioCategory = MediaPlayerAudioCategory.Media;
             QueueChanged += (_, _) => UpdateLevels();
+            Ratings.Changed += (_, change) =>
+            {
+                foreach (var song in Queue)
+                {
+                    change.ApplyTo(song);
+                }
+            };
             RepeatModeChanged += (_, _) => UpdateLevels();
             CurrentSongChanged += (_, _) => NowPlayingChanged?.Invoke(this, EventArgs.Empty);
             MediaPlayer.MediaEnded += (_, _) =>
